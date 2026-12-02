@@ -6,13 +6,13 @@
 
 Koyomadoは、Windowsのデスクトップへウィジェットのように置いて使える、シンプルなカレンダーです。一般利用向けのMicrosoft Store版と、USBメモリやGoogle Driveへフォルダーごと持ち運べるポータブル版を用意します。
 
-**1.1.5**では、Googleカレンダーから取り込んだ年次の繰り返し予定があると、背景色や予定を保存できない場合がある問題を修正しました。既存の予定データ、同時編集時の上書き保護、予定形式v5・ZIP形式v1を維持しています。
+**1.1.5** では、Googleカレンダーから取り込んだ年次の繰り返し予定があると、背景色や予定を保存できない場合がある問題を修正しました。既存の予定データ、同時編集時の上書き保護、予定形式v5・ZIP形式v1を維持しています。
 
-アプリUIは日本語です。[日本語PDFマニュアル](https://github.com/ytec-forge-commits/ytec-calendar/releases/download/v1.1.5/Koyomado.pdf)・[英語PDFマニュアル](https://github.com/ytec-forge-commits/ytec-calendar/releases/download/v1.1.5/Koyomado.en.pdf)を利用できます。配布先ごとの提供状況は[公式ページ](https://ytec.cloudfree.jp/forge/projects/koyomado/)でご確認ください。
+**1.2.0** では、**設定 → 表示言語 / Language** から日本語・英語を切り替えられます。表示言語はPCごとに保存されます。アプリ内で操作説明書を開くと、選んだ言語のPDFが表示されます。[日本語マニュアル](docs/Koyomado操作説明書.pdf)・[英語マニュアル](docs/Koyomado-Manual.en.pdf)はこのリポジトリで確認できます。配布版の状況は[公式ページ](https://ytec.cloudfree.jp/forge/projects/koyomado/)を参照してください。
 
 - 公式ページ: https://ytec.cloudfree.jp/forge/projects/koyomado/
 - Microsoft Store（推奨）: https://apps.microsoft.com/detail/9P6WFRBWG8X5
-- ポータブル版: https://github.com/ytec-forge-commits/ytec-calendar/releases/download/v1.1.5/koyomado-v1.1.5-windows-portable.zip
+- 公開済みポータブル版: [GitHub Releases](https://github.com/ytec-forge-commits/ytec-calendar/releases/latest)
 - 対応OS: Windows 10 / 11（64bit）
 - ライセンス: Apache License 2.0
 
@@ -40,9 +40,16 @@ Koyomadoは、Windowsのデスクトップへウィジェットのように置�
 
 印刷、PDF出力、広告、アクセス解析、Koyomado独自のクラウドサーバーは含みません。
 
+## 1.2.0の新機能
+
+- 「月間」「週間」を切り替え、設定の「週の始まり」で日曜・月曜を選択できます。週間表示で同じ時間帯に4件以上ある場合は、横に最大3件を表示し、「ほか○件」から残りを開けます。
+- 「ミニ」で今日とこれから7日間の予定だけを表示できます。虫眼鏡または Ctrl+F で、予定名・場所・メモを検索できます。
+- 予定を右クリックして「ひな型に保存」を選ぶと、追加画面の「予定のひな型」から再利用できます。ひな型はこのPCに保存されます。
+- 「ディスプレイ内の配置」でディスプレイと9か所の位置から選べます。タスクバーを除いた領域を基準に配置し、同じディスプレイ構成で位置とサイズを復元します。
+
 ## 初回の使い方
 
-1. 普段使いには[Microsoft Store版](https://apps.microsoft.com/detail/9P6WFRBWG8X5)をインストールします。持ち運んで使う場合は、[ポータブル版](https://github.com/ytec-forge-commits/ytec-calendar/releases/download/v1.1.5/koyomado-v1.1.5-windows-portable.zip)のZIPを今後使う場所へ展開します。
+1. 普段使いには[Microsoft Store版](https://apps.microsoft.com/detail/9P6WFRBWG8X5)をインストールします。持ち運んで使う場合は、[GitHub Releases](https://github.com/ytec-forge-commits/ytec-calendar/releases/latest)のポータブルZIPを今後使う場所へ展開します。
 2. Store版はスタートメニュー、ポータブル版は`koyomado.exe`から起動します。
 3. 右上の歯車から、表示方法とWindows自動起動を好みに合わせて設定します。
 4. ウィンドウを好きな位置とサイズへ調整します。同じモニター構成では、次回からその位置で開きます。
@@ -90,7 +97,7 @@ Google OAuthクライアントの作成から接続までの実画面付き手�
 | Microsoft Store版 | `%LOCALAPPDATA%\Packages\Y-TEC.Koyomado_y7q84f7nwz24j\LocalState\Koyomado\data` | Microsoft Store | Microsoft Storeによる配布署名 |
 | ポータブル版 | `koyomado.exe`と同じ場所の`data` | ZIPを展開し、既存`data`を引き継ぐ | Y-TEC自己署名＋公開SHA-256 |
 
-標準では二つの版の保存先は別です。公開済みv1.0.0から手動で切り替える場合は両方を終了し、Store版を一度起動して終了してから、元の`data`フォルダーの中身を新しい保存先へコピーしてください。移行元は削除せず、予定・設定・通知音を確認できるまでバックアップとして残します。修正版では下記の保存先指定を利用できます。並行起動では、同じGoogle予定への重複同期や二重通知に注意してください。同一PCではWindows資格情報マネージャーのGoogle更新トークンを共有するため、一方で接続解除すると他方でも再認証が必要になります。
+標準では二つの版の保存先は別です。版をまたいで移行するには「ZIPバックアップと復元」を使います。既存の保存先を使い続ける場合は「保存先フォルダーの指定」を参照してください。同じPCで両方を起動すると通知が重複する場合があります。Google認証はWindows資格情報マネージャーで共有するため、一方を接続解除すると他方でも再認証が必要になります。
 
 Store版のデータはMSIXの`LocalState`にあり、Store更新では通常維持されますが、アプリをアンインストールすると削除される可能性があります。アンインストールやPC初期化の前に、Koyomadoを終了して上記の`data`フォルダーを別の場所へコピーしてください。ポータブル版の`data`はZIP更新で上書きしない限り実行ファイル横へ残ります。
 
@@ -157,7 +164,7 @@ Google連携は復元後にOFFになります。OAuth設定の再読込・再認
 
 ## 開発
 
-ZIP機能の依存`zip 9.0.4`に合わせ、ソースからのビルドにはRust 1.88以降が必要です。
+ソースからのビルドにはRust 1.88以降が必要です。ZIPライブラリの版数は `src-tauri/Cargo.toml` で固定しています。
 
 必要な環境はNode.js、npm、Rust stable、Tauri 2が要求するWindows開発環境です。
 
@@ -191,7 +198,8 @@ Windows SDKのMakeAppxを使用します。Partner Centerで割り当てられ�
 
 ```powershell
 npm run tauri:build
-powershell -NoProfile -ExecutionPolicy Bypass -File scripts/package-msix.ps1 -SkipBuild -PackageVersion 1.1.5.0 -CreateUpload
+$version = (Get-Content -Raw package.json | ConvertFrom-Json).version
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts/package-msix.ps1 -SkipBuild -PackageVersion "${version}.0" -CreateUpload
 npm run test:store-submission
 ```
 

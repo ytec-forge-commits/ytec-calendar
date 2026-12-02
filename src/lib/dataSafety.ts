@@ -1,3 +1,4 @@
+import { translate as t } from "./localization";
 import type { AppData, CalendarEvent, DeletedCalendarEvent } from "../types";
 
 function canonical(value: unknown): string {
@@ -15,7 +16,7 @@ export function sameData(a: unknown, b: unknown): boolean {
 function mergeValue<T>(base: T, next: T, latest: T): T {
   if (sameData(next, base)) return latest;
   if (sameData(latest, base) || sameData(next, latest)) return next;
-  throw new Error("別の画面で同じ予定または設定が変更されています。入力は保存せず残しています。内容を控えて編集画面を閉じると、最新データを読み込みます。");
+  throw new Error(t("別の画面で同じ予定または設定が変更されています。入力は保存せず残しています。内容を控えて編集画面を閉じると、最新データを読み込みます。"));
 }
 
 // A recurring master, its exceptions and deletion records form one unit:

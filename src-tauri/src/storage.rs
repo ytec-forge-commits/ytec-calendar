@@ -1,3 +1,4 @@
+use super::localization::Language;
 use super::*;
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -467,7 +468,7 @@ pub(super) fn activate_restored(
 }
 
 #[cfg(windows)]
-fn pick_path(owner: isize, mode: u8) -> Result<Option<String>, String> {
+fn pick_path(owner: isize, mode: u8, language: Language) -> Result<Option<String>, String> {
     use std::os::windows::ffi::OsStringExt;
     use windows::core::Interface;
     use windows::Win32::{
@@ -519,14 +520,22 @@ fn pick_path(owner: isize, mode: u8) -> Result<Option<String>, String> {
             .map_err(|e| e.to_string())?;
         if mode == 0 {
             dialog
-                .SetTitle(windows::core::w!(
-                    "フォルダーを選択（予定データの移行・復元先は専用の空フォルダー）"
+                .SetTitle(language.text(
+                    windows::core::w!(
+                        "フォルダーを選択（予定データの移行・復元先は専用の空フォルダー）"
+                    ),
+                    windows::core::w!(
+                        "Choose a folder (use an empty folder for migration or restore)"
+                    ),
                 ))
                 .map_err(|e| e.to_string())?;
         } else {
             dialog
                 .SetFileTypes(&[COMDLG_FILTERSPEC {
-                    pszName: windows::core::w!("Koyomadoバックアップ (*.zip)"),
+                    pszName: language.text(
+                        windows::core::w!("Koyomadoバックアップ (*.zip)"),
+                        windows::core::w!("Koyomado backup (*.zip)"),
+                    ),
                     pszSpec: windows::core::w!("*.zip"),
                 }])
                 .map_err(|e| e.to_string())?;
@@ -560,12 +569,13 @@ fn pick_path(owner: isize, mode: u8) -> Result<Option<String>, String> {
 #[tauri::command]
 pub(super) async fn choose_storage_directory(
     window: tauri::WebviewWindow,
+    language: Language,
 ) -> Result<Option<String>, String> {
     #[cfg(windows)]
     {
         let owner = window.hwnd().map_err(|e| e.to_string())?.0 as isize;
         tauri::async_runtime::spawn_blocking(move || {
-            std::thread::spawn(move || pick_path(owner, 0))
+            std::thread::spawn(move || pick_path(owner, 0, language))
                 .join()
                 .map_err(|_| "フォルダー選択を終了できませんでした".to_string())?
         })
@@ -574,7 +584,7 @@ pub(super) async fn choose_storage_directory(
     }
     #[cfg(not(windows))]
     {
-        let _ = window;
+        let _ = (window, language);
         Err("Windowsで利用してください".into())
     }
 }
@@ -583,12 +593,13 @@ pub(super) async fn choose_storage_directory(
 pub(super) async fn choose_backup_file(
     window: tauri::WebviewWindow,
     save: bool,
+    language: Language,
 ) -> Result<Option<String>, String> {
     #[cfg(windows)]
     {
         let owner = window.hwnd().map_err(|e| e.to_string())?.0 as isize;
         tauri::async_runtime::spawn_blocking(move || {
-            std::thread::spawn(move || pick_path(owner, if save { 2 } else { 1 }))
+            std::thread::spawn(move || pick_path(owner, if save { 2 } else { 1 }, language))
                 .join()
                 .map_err(|_| "ZIP選択を完了できません")?
         })
@@ -597,7 +608,7 @@ pub(super) async fn choose_backup_file(
     }
     #[cfg(not(windows))]
     {
-        let _ = (window, save);
+        let _ = (window, save, language);
         Err("Windowsで利用してください".into())
     }
 }

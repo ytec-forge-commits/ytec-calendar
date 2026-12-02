@@ -1,6 +1,7 @@
+import { getLanguage, locale, translate as t, type Language } from "./localization";
 import { between } from "@gahojin-inc/holiday-japanese";
 import { rrulestr } from "rrule";
-import type { CalendarEvent, DayCell, EventContent, EventRecurrence, SimpleRecurrence } from "../types";
+import type { CalendarEvent, DayCell, EventContent, EventRecurrence, SimpleRecurrence, WeekStart } from "../types";
 
 const pad = (value: number) => String(value).padStart(2, "0");
 
@@ -14,11 +15,13 @@ export function fromDateKey(value: string): Date {
 }
 
 export function monthTitle(date: Date): string {
-  return `${date.getFullYear()}年 ${date.getMonth() + 1}月`;
+  return getLanguage() === "ja"
+    ? t("{0}年 {1}月", [date.getFullYear(), date.getMonth() + 1])
+    : new Intl.DateTimeFormat("en-US", { month: "long", year: "numeric" }).format(date);
 }
 
 export function longDateLabel(date: Date): string {
-  return new Intl.DateTimeFormat("ja-JP", {
+  return new Intl.DateTimeFormat(locale(), {
     month: "long",
     day: "numeric",
     weekday: "long",
@@ -33,10 +36,14 @@ export function getTodayView(now = new Date()): { date: Date; dateKey: string; d
   };
 }
 
-export function getMonthCells(displayMonth: Date, today = new Date()): DayCell[] {
+export function weekdayOffset(date: Date, weekStart: WeekStart): number {
+  return (date.getDay() + (weekStart === "monday" ? 6 : 0)) % 7;
+}
+
+export function getMonthCells(displayMonth: Date, today = new Date(), weekStart: WeekStart = "sunday"): DayCell[] {
   const first = new Date(displayMonth.getFullYear(), displayMonth.getMonth(), 1);
   const start = new Date(first);
-  start.setDate(first.getDate() - first.getDay());
+  start.setDate(first.getDate() - weekdayOffset(first, weekStart));
   const todayKey = toDateKey(today);
 
   return Array.from({ length: 42 }, (_, index) => {
@@ -52,8 +59,8 @@ export function getMonthCells(displayMonth: Date, today = new Date()): DayCell[]
   });
 }
 
-export function getHolidayMap(start: Date, end: Date): Map<string, string> {
-  return new Map(between(start, end).map((holiday) => [toDateKey(holiday.date), holiday.nameJa]));
+export function getHolidayMap(start: Date, end: Date, language: Language = getLanguage()): Map<string, string> {
+  return new Map(between(start, end).map((holiday) => [toDateKey(holiday.date), language === "en" ? holiday.nameEn : holiday.nameJa]));
 }
 
 export function sortEvents(events: CalendarEvent[]): CalendarEvent[] {
@@ -189,11 +196,14 @@ export function isRecurringEvent(event: CalendarEvent): boolean {
 }
 
 export function recurrenceLabel(recurrence: EventRecurrence | null): string {
-  if (!recurrence) return "繰り返しなし";
-  if (recurrence.kind === "google") return "Googleカレンダーの繰り返し";
-  const frequency = { daily: "日", weekly: "週", monthly: "か月", yearly: "年" }[recurrence.frequency];
-  const prefix = recurrence.interval === 1 ? "毎" : `${recurrence.interval}`;
-  return recurrence.interval === 1 ? `毎${frequency}` : `${prefix}${frequency}ごと`;
+  if (!recurrence) return t("繰り返しなし");
+  if (recurrence.kind === "google") return t("Googleカレンダーの繰り返し");
+  if (getLanguage() === "en") {
+    const unit = { daily: "day", weekly: "week", monthly: "month", yearly: "year" }[recurrence.frequency];
+    return recurrence.interval === 1 ? `Every ${unit}` : `Every ${recurrence.interval} ${unit}s`;
+  }
+  const unit = { daily: "日", weekly: "週", monthly: "か月", yearly: "年" }[recurrence.frequency];
+  return recurrence.interval === 1 ? `毎${unit}` : `${recurrence.interval}${unit}ごと`;
 }
 
 export function eventsForDate(events: CalendarEvent[], dateKey: string): CalendarEvent[] {
@@ -239,16 +249,17 @@ export function shiftMonth(date: Date, amount: number): Date {
 }
 
 export function formatEventTime(event: CalendarEvent): string {
-  return event.allDay ? "終日" : event.startTime;
+  return event.allDay ? t("終日") : event.startTime;
 }
 
 export function formatEventPeriod(event: CalendarEvent): string {
+  const separator = getLanguage() === "en" ? "–" : "～";
   if (event.endDate > event.date) {
     const start = `${Number(event.date.slice(5, 7))}/${Number(event.date.slice(8, 10))}`;
     const end = `${Number(event.endDate.slice(5, 7))}/${Number(event.endDate.slice(8, 10))}`;
-    return event.allDay ? `${start}～${end}・終日` : `${start} ${event.startTime}～${end} ${event.endTime}`;
+    return event.allDay ? t("{0}～{1}・終日", [start, end]) : `${start} ${event.startTime}${separator}${end} ${event.endTime}`;
   }
-  return event.allDay ? "終日" : `${event.startTime}～${event.endTime}`;
+  return event.allDay ? t("終日") : `${event.startTime}${separator}${event.endTime}`;
 }
 
 export function copyEventContent(event: CalendarEvent): EventContent {

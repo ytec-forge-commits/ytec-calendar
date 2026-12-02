@@ -268,8 +268,8 @@
     },
     {
       "path": "docs/release/final-strict/store-assets/koyomado-store-calendar-ja.png",
-      "size": 120412,
-      "sha256": "9a50600de0652adedb4bb65771dc533c5a623ee22a41d3369e96743bf38b0742"
+      "size": 202393,
+      "sha256": "3c9b1bce58c4b92e81e1261d4e675d2fcffa64299b7abbc7532ef4875664c0a5"
     },
     {
       "path": "docs/release/final-strict/store-assets/koyomado-store-storage-110-ja.png",
@@ -285,7 +285,242 @@
       "path": "docs/manual-assets/startup-retry-wait-114.png",
       "size": 262094,
       "sha256": "00de410c0eb2d58419813b958145dd11073a4409b40214eca1334cf1323cfa1a"
+    },
+    {
+      "path": "docs/manual-assets/calendar-en.png",
+      "size": 202137,
+      "sha256": "134da09ac83713c6f07d65a80430741e6845ed9f674cb3c09cd552bd781bea55"
+    },
+    {
+      "path": "docs/manual-assets/calendar-week-en.png",
+      "size": 189145,
+      "sha256": "ad61a2ec50357435abbe24fcb2f8e67ef37b2c3268e37a07c3a26d1b3dc784f0"
+    },
+    {
+      "path": "docs/manual-assets/language-settings-ja.png",
+      "size": 82472,
+      "sha256": "f9ba102ee7867b4fbc4446308aff26396296f65d0919d2993233c7eb04695421"
+    },
+    {
+      "path": "docs/manual-assets/current/agenda-ja.png",
+      "size": 35700,
+      "sha256": "34903a3183cc3102abf108c65af8d6712de7bc40e19db9cdddebb506fb40c9a7"
+    },
+    {
+      "path": "docs/manual-assets/current/agenda-en.png",
+      "size": 37886,
+      "sha256": "9e4180c5b75f4d2f03b7e329228eab83b6c7a6ade3344b535f636703ce336879"
+    },
+    {
+      "path": "docs/manual-assets/current/appearance-en.png",
+      "size": 78924,
+      "sha256": "61b08c4141f066d713c7ec1c2da14df1e46d4feb8356e7ed5e0019f0ed369599"
+    },
+    {
+      "path": "docs/manual-assets/current/auto-backup-ja.png",
+      "size": 51499,
+      "sha256": "f625189ef49fa1a6b77ed212d9471adc9e35b0a9f0c67ef8b81a1411bb5eb449"
+    },
+    {
+      "path": "docs/manual-assets/current/auto-backup-en.png",
+      "size": 50392,
+      "sha256": "769d20c1604da7da134aba78a98c169edcfd78457a93d84a1f558f98e302eb8d"
+    },
+    {
+      "path": "docs/manual-assets/current/backup-ja.png",
+      "size": 54618,
+      "sha256": "e2d7bad4d11ce0caa5622689a16911c49d337f7dfa39020ce680f9a0d64b0bd5"
+    },
+    {
+      "path": "docs/manual-assets/current/backup-en.png",
+      "size": 44017,
+      "sha256": "b806361f1d29e5b820121a2bab1ac18cfb372e9cd1b1e839e8679d3641108eac"
+    },
+    {
+      "path": "docs/manual-assets/current/calendar-ja.png",
+      "size": 202393,
+      "sha256": "3c9b1bce58c4b92e81e1261d4e675d2fcffa64299b7abbc7532ef4875664c0a5"
+    },
+    {
+      "path": "docs/manual-assets/current/context-menu-ja.png",
+      "size": 28986,
+      "sha256": "5c2c6a34c21f09ce9ca8f43498ec2c867b3b44b3fe18a652060d03189a73f7f5"
+    },
+    {
+      "path": "docs/manual-assets/current/context-menu-en.png",
+      "size": 27564,
+      "sha256": "60d9878ac1cd46c0bc4f6caa310898dd1d9b5eda4b111a9a6a2e8415aa35f59f"
+    },
+    {
+      "path": "docs/manual-assets/current/editor-ja.png",
+      "size": 35370,
+      "sha256": "d22fdf95f047f3a48d8bc6a080225ca93b0d5a23c12bb3293c6d42aa326fb363"
+    },
+    {
+      "path": "docs/manual-assets/current/editor-en.png",
+      "size": 37219,
+      "sha256": "76f277d6019d772a12be3b545265eea47853148167bf61ced55e8fd5a247eadf"
+    },
+    {
+      "path": "docs/manual-assets/current/google-loaded-ja.png",
+      "size": 66668,
+      "sha256": "356e29324d7d0f20259c1bf1f2e9227dfb504e20df4027d9be4dc27e06585181"
+    },
+    {
+      "path": "docs/manual-assets/current/google-loaded-en.png",
+      "size": 50881,
+      "sha256": "a9a0a8635e2a23ab16a153d6c7151e144a3a4d6cf0d29db251969101e0df4f7b"
+    },
+    {
+      "path": "docs/manual-assets/current/google-setup-ja.png",
+      "size": 60962,
+      "sha256": "1386a24d8bdb490ee5315031ff67c20eb8fc606806b9751b4dc776adde030f44"
+    },
+    {
+      "path": "docs/manual-assets/current/google-setup-en.png",
+      "size": 47979,
+      "sha256": "dc874b2f49d8775b8fdeb5b7ccdee4a26b5b1b59f797e3114cc27778d9ac007c"
+    },
+    {
+      "path": "docs/manual-assets/current/mini-ja.png",
+      "size": 75855,
+      "sha256": "035046df84000a1b33b9e16ebee06a85a068314ed0ca24e949b0be7aec6282e6"
+    },
+    {
+      "path": "docs/manual-assets/current/mini-en.png",
+      "size": 77169,
+      "sha256": "cebf121af1e0689715a6a31f5eae7c3f58faf0b6c008abd9efb83b988cec2ee4"
+    },
+    {
+      "path": "docs/manual-assets/current/placement-ja.png",
+      "size": 23469,
+      "sha256": "4beba1f46c3d9f0be48e5a95a3b4b735a07eacba95b1488ac5e5f121db67fb00"
+    },
+    {
+      "path": "docs/manual-assets/current/placement-en.png",
+      "size": 27203,
+      "sha256": "0052d2d3f5eb18d23bc2460db0b722bb8e556d23f20eeb0726e2045d78738168"
+    },
+    {
+      "path": "docs/manual-assets/current/recurrence-ja.png",
+      "size": 15287,
+      "sha256": "f1f507be2027097d4cf708dba5d5b820d8ee6256268fd3950b1a40208bc6a4f0"
+    },
+    {
+      "path": "docs/manual-assets/current/recurrence-en.png",
+      "size": 19086,
+      "sha256": "b5248fdf70071513d02cf4b959cb8538fac98ae8eea53b1c0d5ff48e3ed67bc5"
+    },
+    {
+      "path": "docs/manual-assets/current/restore-ja.png",
+      "size": 51996,
+      "sha256": "8ee9265dfe97142cd58d2a614a81d3fbf239901a168ac119986baba4ce9ae414"
+    },
+    {
+      "path": "docs/manual-assets/current/restore-en.png",
+      "size": 45866,
+      "sha256": "e0dfa7bea394a6a0e8bb3369f448b6e95156946bf695663226b66229b1027b8a"
+    },
+    {
+      "path": "docs/manual-assets/current/retry-stopped-ja.png",
+      "size": 165478,
+      "sha256": "9256fa50b8deb4f8a446333692e80c8140ea270421cafc05ea45f2e971e21211"
+    },
+    {
+      "path": "docs/manual-assets/current/retry-stopped-en.png",
+      "size": 177945,
+      "sha256": "e52656cd3e48f72aca8706886b89ba021885d84554ce43dca90fd1a75f171739"
+    },
+    {
+      "path": "docs/manual-assets/current/retry-wait-ja.png",
+      "size": 162085,
+      "sha256": "9b5eada8c3077a238716cd195f67e0b114950ee54ab9964db9c816b8b7e41575"
+    },
+    {
+      "path": "docs/manual-assets/current/retry-wait-en.png",
+      "size": 166936,
+      "sha256": "c20d1d72123ae9d482a097445b0e1e41e028e5281fb952d2fe9a5cf901c797d3"
+    },
+    {
+      "path": "docs/manual-assets/current/search-ja.png",
+      "size": 78209,
+      "sha256": "972dbb3b9b5e01db05f096c3b1602f2ce73e7a98fbd3dc9eee6d1dd5d4a99efd"
+    },
+    {
+      "path": "docs/manual-assets/current/search-en.png",
+      "size": 78240,
+      "sha256": "331f71864f5fd3cba75b3945fa6a196d735167fde25db50a5d4c2fd6b1711b71"
+    },
+    {
+      "path": "docs/manual-assets/current/storage-ja.png",
+      "size": 50040,
+      "sha256": "6df5e0272b2c090ec6d9ce185f9136562879ec11ca933890b7e8705d1774ec10"
+    },
+    {
+      "path": "docs/manual-assets/current/storage-en.png",
+      "size": 40007,
+      "sha256": "c1a17550ffc3a6f5940e0a14777535e9d302d9e5a336a7f6d4e7d49bb4c010c4"
+    },
+    {
+      "path": "docs/manual-assets/current/week-ja.png",
+      "size": 186664,
+      "sha256": "af695de352c5a4538499dd30b799089979115e20040c5e3db8395e4d53f95186"
+    },
+    {
+      "path": "docs/release/final-strict/store-assets/koyomado-store-calendar-en.png",
+      "size": 202137,
+      "sha256": "134da09ac83713c6f07d65a80430741e6845ed9f674cb3c09cd552bd781bea55"
+    },
+    {
+      "path": "docs/release/final-strict/store-assets/koyomado-store-event-editor-ja.png",
+      "size": 199229,
+      "sha256": "d418ac15bd452533bfea7ebbc09fa637913f20047dea2e17b1c7a281fe6a817d"
+    },
+    {
+      "path": "docs/release/final-strict/store-assets/koyomado-store-event-editor-en.png",
+      "size": 205772,
+      "sha256": "d1f6353667e605ec9997469eb27b50796eb578bf71a629167ff793ab2a42d214"
+    },
+    {
+      "path": "docs/release/final-strict/store-assets/koyomado-store-day-agenda-ja.png",
+      "size": 188089,
+      "sha256": "d1a084734af0925778f6efb9e67c65dd3e74354ca5d4a05fbc7c0c7f4eb51cb4"
+    },
+    {
+      "path": "docs/release/final-strict/store-assets/koyomado-store-day-agenda-en.png",
+      "size": 196438,
+      "sha256": "ac07b21aa574cb29b1878187e210ed93fe8f9208ebb6975edea1b9eae8872529"
+    },
+    {
+      "path": "docs/release/final-strict/store-assets/koyomado-store-moon-theme-ja.png",
+      "size": 194647,
+      "sha256": "63bd199d386c9285ff21bd4317533e564216cb4986b8b60d53a7d5d1d855a0d1"
+    },
+    {
+      "path": "docs/release/final-strict/store-assets/koyomado-store-moon-theme-en.png",
+      "size": 196160,
+      "sha256": "197832685166d03b4afba81fcc74442992229dfe2c49d6ffff8180b2b6def2dc"
+    },
+    {
+      "path": "docs/release/final-strict/store-assets/koyomado-store-week-ja.png",
+      "size": 186664,
+      "sha256": "af695de352c5a4538499dd30b799089979115e20040c5e3db8395e4d53f95186"
+    },
+    {
+      "path": "docs/release/final-strict/store-assets/koyomado-store-week-en.png",
+      "size": 189145,
+      "sha256": "ad61a2ec50357435abbe24fcb2f8e67ef37b2c3268e37a07c3a26d1b3dc784f0"
+    },
+    {
+      "path": "docs/manual-assets/current/week-start-ja.png",
+      "size": 4381,
+      "sha256": "21b2d9a529ab733eaeb865b030d93bc5076f1fadc124b18cd9ddfe9313b471e1"
+    },
+    {
+      "path": "docs/manual-assets/current/week-start-en.png",
+      "size": 4439,
+      "sha256": "3f1bb68daba5a5486ef1aa59779bea2d0dbdfae45e4c93b6bb43e6e8fa041cf5"
     }
   ],
-  "updatedOn": "2026-10-17"
+  "updatedOn": "2026-12-02"
 }

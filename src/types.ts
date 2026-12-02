@@ -15,6 +15,7 @@ export interface EventStyle {
 }
 
 export type WindowDisplayMode = "taskbar" | "tray" | "both";
+export type WeekStart = "sunday" | "monday";
 
 export type RecurrenceFrequency = "daily" | "weekly" | "monthly" | "yearly";
 export type MonthlyRecurrenceMode = "day-of-month" | "weekday-of-month";

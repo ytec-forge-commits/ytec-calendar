@@ -1,3 +1,4 @@
+import { getLanguage, translate as t, type Language } from "./localization";
 import type {
   AppData,
   CalendarEvent,
@@ -12,9 +13,20 @@ import { mergeAppData } from "./dataSafety";
 
 const WEB_STORAGE_KEY = "koyomado-preview-data-v1";
 export async function openUserManual(): Promise<void> {
-  if (!isTauriRuntime()) throw new Error("操作説明書はWindowsアプリから開いてください。");
+  if (!isTauriRuntime()) throw new Error(t("操作説明書はWindowsアプリから開いてください。"));
   const { invoke } = await import("@tauri-apps/api/core");
-  await invoke("open_user_manual");
+  await invoke("open_user_manual", { language: getLanguage() });
+}
+
+export async function getNativeLanguage(): Promise<Language | null> {
+  if (!isTauriRuntime()) return null;
+  const { invoke } = await import("@tauri-apps/api/core");
+  return invoke<Language | null>("get_interface_language");
+}
+
+export async function setNativeLanguage(language: Language): Promise<void> {
+  const { invoke } = await import("@tauri-apps/api/core");
+  await invoke("set_interface_language", { language });
 }
 
 const LEGACY_WEB_STORAGE_KEY = "ytec-calendar-preview-data-v1";
@@ -55,7 +67,7 @@ export async function runDueBackup(): Promise<string | null> {
 }
 export async function chooseBackupFile(save: boolean): Promise<string | null> {
   const { invoke } = await import("@tauri-apps/api/core");
-  return invoke("choose_backup_file", { save });
+  return invoke("choose_backup_file", { save, language: getLanguage() });
 }
 export async function exportBackup(destination: string): Promise<string> {
   const { invoke } = await import("@tauri-apps/api/core");
@@ -211,7 +223,7 @@ export async function loadAppData(): Promise<AppData> {
     }
     return normalizeData(value);
   } catch {
-    throw new Error("保存データを読み込めません。元のデータを保護するため、空のカレンダーでの開始を停止しました。");
+    throw new Error(t("保存データを読み込めません。元のデータを保護するため、空のカレンダーでの開始を停止しました。"));
   }
 }
 
@@ -223,7 +235,7 @@ export async function saveAppData(data: AppData, base: AppData): Promise<AppData
     for (let attempt = 0; attempt < 3; attempt += 1) {
       const latest = await loadAppData();
       if (!dataLocations.has(base) || dataLocations.get(base) !== dataLocations.get(latest)) {
-        throw new Error("保存先が別の画面で変更されました。入力を控えて編集を閉じ、最新の保存先を確認してください。");
+        throw new Error(t("保存先が別の画面で変更されました。入力を控えて編集を閉じ、最新の保存先を確認してください。"));
       }
       const merged = mergeAppData(base, data, latest);
       try {
@@ -232,7 +244,7 @@ export async function saveAppData(data: AppData, base: AppData): Promise<AppData
         if (!String(error).startsWith("DATA_CHANGED:")) throw error;
       }
     }
-    throw new Error("別の画面で保存が続いています。入力を残していますので、少し待ってもう一度保存してください。");
+    throw new Error(t("別の画面で保存が続いています。入力を残していますので、少し待ってもう一度保存してください。"));
   }
   const merged = mergeAppData(base, data, await loadAppData());
   localStorage.setItem(WEB_STORAGE_KEY, JSON.stringify(merged));
@@ -243,6 +255,29 @@ export async function setSidebarWindowMode(collapsed: boolean): Promise<void> {
   if (!isTauriRuntime()) return;
   const { invoke } = await import("@tauri-apps/api/core");
   await invoke("set_sidebar_window_mode", { collapsed });
+}
+
+export async function setCalendarMiniMode(enabled: boolean, sidebarCollapsed: boolean): Promise<void> {
+  if (!isTauriRuntime()) return;
+  const { invoke } = await import("@tauri-apps/api/core");
+  await invoke("set_calendar_mini_mode", { enabled, sidebarCollapsed });
+}
+
+export type WindowAnchor = "top-left" | "top-center" | "top-right" | "middle-left" | "center" | "middle-right" | "bottom-left" | "bottom-center" | "bottom-right";
+
+export interface WindowDisplays {
+  layoutId: string;
+  displays: { id: string; label: string; width: number; height: number; primary: boolean; current: boolean }[];
+}
+
+export async function getWindowDisplays(): Promise<WindowDisplays> {
+  const { invoke } = await import("@tauri-apps/api/core");
+  return invoke<WindowDisplays>("get_window_displays");
+}
+
+export async function placeCalendarWindow(layoutId: string, displayId: string, anchor: WindowAnchor, sidebarCollapsed: boolean): Promise<void> {
+  const { invoke } = await import("@tauri-apps/api/core");
+  await invoke("place_calendar_window", { layoutId, displayId, anchor, sidebarCollapsed });
 }
 
 export async function setWindowDisplayMode(mode: WindowDisplayMode): Promise<void> {
@@ -256,7 +291,7 @@ export async function getDataDirectory(): Promise<string> {
     const { invoke } = await import("@tauri-apps/api/core");
     return invoke<string>("get_data_directory");
   }
-  return "Webプレビュー: このブラウザーのlocalStorage";
+  return t("Webプレビュー: このブラウザーのlocalStorage");
 }
 
 export interface StorageInfo { directory: string; defaultDirectory: string; available: boolean }
@@ -269,25 +304,25 @@ export interface StoragePreview {
 }
 
 export async function getStorageInfo(): Promise<StorageInfo> {
-  if (!isTauriRuntime()) return { directory: "Webプレビュー: このブラウザーのlocalStorage", defaultDirectory: "", available: true };
+  if (!isTauriRuntime()) return { directory: t("Webプレビュー: このブラウザーのlocalStorage"), defaultDirectory: "", available: true };
   const { invoke } = await import("@tauri-apps/api/core");
   return invoke<StorageInfo>("get_storage_info");
 }
 
 export async function chooseStorageDirectory(): Promise<string | null> {
-  if (!isTauriRuntime()) throw new Error("保存先の変更はWindowsアプリ版で利用できます");
+  if (!isTauriRuntime()) throw new Error(t("保存先の変更はWindowsアプリ版で利用できます"));
   const { invoke } = await import("@tauri-apps/api/core");
-  return invoke<string | null>("choose_storage_directory");
+  return invoke<string | null>("choose_storage_directory", { language: getLanguage() });
 }
 
 export async function previewStorageDirectory(directory: string): Promise<StoragePreview> {
-  if (!isTauriRuntime()) throw new Error("保存先の変更はWindowsアプリ版で利用できます");
+  if (!isTauriRuntime()) throw new Error(t("保存先の変更はWindowsアプリ版で利用できます"));
   const { invoke } = await import("@tauri-apps/api/core");
   return invoke<StoragePreview>("preview_storage_directory", { directory });
 }
 
 export async function applyStorageDirectory(token: string, mode: "copyCurrent" | "useExisting"): Promise<AppData> {
-  if (!isTauriRuntime()) throw new Error("保存先の変更はWindowsアプリ版で利用できます");
+  if (!isTauriRuntime()) throw new Error(t("保存先の変更はWindowsアプリ版で利用できます"));
   const { invoke } = await import("@tauri-apps/api/core");
   return readSnapshot(await invoke<CalendarSnapshot>("apply_storage_directory", { token, mode }));
 }
@@ -298,7 +333,7 @@ export async function getAutoStartState(): Promise<boolean | null> {
   const enabled = await invoke<boolean>("get_auto_start_state");
   if (enabled) {
     await invoke("repair_auto_start").catch((error) => {
-      console.warn("自動起動の耐障害設定を更新できませんでした", error);
+      console.warn(t("自動起動の耐障害設定を更新できませんでした"), error);
     });
   }
   return enabled;
@@ -311,7 +346,7 @@ export async function setAutoStartState(enabled: boolean): Promise<void> {
 }
 
 export async function saveCustomNotificationSound(file: File): Promise<AppData["settings"]["notifications"]["customSound"]> {
-  if (!isTauriRuntime()) throw new Error("カスタム通知音はWindowsアプリ版で設定してください");
+  if (!isTauriRuntime()) throw new Error(t("カスタム通知音はWindowsアプリ版で設定してください"));
   const { invoke } = await import("@tauri-apps/api/core");
   const bytes = Array.from(new Uint8Array(await file.arrayBuffer()));
   return invoke<AppData["settings"]["notifications"]["customSound"]>("save_custom_notification_sound", {
@@ -321,7 +356,7 @@ export async function saveCustomNotificationSound(file: File): Promise<AppData["
 }
 
 export async function loadCustomNotificationSound(storedFileName: string): Promise<Uint8Array> {
-  if (!isTauriRuntime()) throw new Error("カスタム通知音はWindowsアプリ版で再生してください");
+  if (!isTauriRuntime()) throw new Error(t("カスタム通知音はWindowsアプリ版で再生してください"));
   const { invoke } = await import("@tauri-apps/api/core");
   return new Uint8Array(await invoke<number[]>("load_custom_notification_sound", { storedFileName }));
 }
@@ -366,22 +401,22 @@ export function parseGoogleOAuthClientJson(source: string): GoogleOAuthClient {
   try {
     value = JSON.parse(source);
   } catch {
-    throw new Error("GoogleからダウンロードしたOAuthクライアントJSONを選択してください");
+    throw new Error(t("GoogleからダウンロードしたOAuthクライアントJSONを選択してください"));
   }
   const installed = (value as { installed?: Record<string, unknown> })?.installed;
   const clientId = typeof installed?.client_id === "string" ? installed.client_id.trim() : "";
   const clientSecret = typeof installed?.client_secret === "string" ? installed.client_secret.trim() : "";
   const projectId = typeof installed?.project_id === "string" ? installed.project_id.trim() : "";
   if (!clientId) {
-    throw new Error("デスクトップアプリ用のOAuthクライアントIDが見つかりません");
+    throw new Error(t("デスクトップアプリ用のOAuthクライアントIDが見つかりません"));
   }
   return { clientId, clientSecret, projectId };
 }
 
 export async function connectGoogleAccount(client: GoogleOAuthClient): Promise<GoogleConnectionResult> {
-  if (!isTauriRuntime()) throw new Error("Google連携はWindowsアプリ版で設定してください");
+  if (!isTauriRuntime()) throw new Error(t("Google連携はWindowsアプリ版で設定してください"));
   const { invoke } = await import("@tauri-apps/api/core");
-  return invoke<GoogleConnectionResult>("google_connect_account", { client });
+  return invoke<GoogleConnectionResult>("google_connect_account", { client, language: getLanguage() });
 }
 
 export async function listGoogleCalendars(client: GoogleOAuthClient, accountId: string): Promise<GoogleCalendarOption[]> {
@@ -397,7 +432,7 @@ export async function getGoogleCredentialStatuses(accountIds: string[]): Promise
 }
 
 export async function disconnectGoogleAccount(accountId: string): Promise<GoogleDisconnectResult> {
-  if (!isTauriRuntime()) return { revoked: false, message: "Webプレビューには認証情報がありません" };
+  if (!isTauriRuntime()) return { revoked: false, message: t("Webプレビューには認証情報がありません") };
   const { invoke } = await import("@tauri-apps/api/core");
   return invoke<GoogleDisconnectResult>("google_disconnect_account", { accountId });
 }

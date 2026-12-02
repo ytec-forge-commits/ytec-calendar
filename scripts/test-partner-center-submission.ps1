@@ -29,26 +29,40 @@ if (-not $draft.Contains("Privacy policy: ``$expectedPrivacyUrl``")) {
     throw "The Partner Center draft does not use the Koyomado-specific privacy policy URL."
 }
 
-$expectedUploadRelativePath = "release/koyomado-v$appVersion-store-x64.msixupload"
-$uploadPath = Join-Path $projectRoot ($expectedUploadRelativePath -replace '/', '\')
-if (-not $draft.Contains("Upload file: ``$expectedUploadRelativePath``")) {
-    throw "The Partner Center draft does not point to the expected Store upload artifact."
-}
-$uploadHashMatch = [regex]::Match(
-    $draft,
-    '(?ms)^## Store package\s+.*?^- SHA-256: `(?<hash>[0-9a-fA-F]{64})`'
+$pendingArtifact = (
+    $draft -match '(?m)^- Upload file: pending\r?$' -and
+    $draft -match '(?m)^- SHA-256: pending\r?$' -and
+    $draft -match '(?m)^- Version: pending\r?$'
 )
-if (-not $uploadHashMatch.Success) {
-    throw "The Store upload SHA-256 was not found in the Partner Center draft."
-}
-if (-not $SkipArtifactHashCheck) {
-    if (-not (Test-Path -LiteralPath $uploadPath -PathType Leaf)) {
-        throw "The Store upload artifact is missing: $expectedUploadRelativePath"
+if ($pendingArtifact) {
+    if (-not $SkipArtifactHashCheck) {
+        throw "The draft still requires a Store package version, path and SHA-256. Use -SkipArtifactHashCheck to check the draft only."
     }
-    $actualUploadHash = (Get-FileHash -Algorithm SHA256 -LiteralPath $uploadPath).Hash.ToLowerInvariant()
-    $documentedUploadHash = $uploadHashMatch.Groups["hash"].Value.ToLowerInvariant()
-    if ($documentedUploadHash -ne $actualUploadHash) {
-        throw "The Partner Center draft Store upload SHA-256 does not match the current artifact."
+} else {
+    $expectedUploadRelativePath = "release/koyomado-v$appVersion-store-x64.msixupload"
+    if (-not $draft.Contains("Upload file: ``$expectedUploadRelativePath``")) {
+        throw "The Partner Center draft does not point to the expected Store upload artifact."
+    }
+    if (-not $draft.Contains("Version: ``$appVersion.0``")) {
+        throw "The Partner Center draft does not use the current Store package version."
+    }
+    $uploadHashMatch = [regex]::Match(
+        $draft,
+        '(?ms)^## Store package\s+.*?^- SHA-256: `(?<hash>[0-9a-fA-F]{64})`'
+    )
+    if (-not $uploadHashMatch.Success) {
+        throw "The Store upload SHA-256 was not found in the Partner Center draft."
+    }
+    if (-not $SkipArtifactHashCheck) {
+        $uploadPath = Join-Path $projectRoot ($expectedUploadRelativePath -replace '/', '\')
+        if (-not (Test-Path -LiteralPath $uploadPath -PathType Leaf)) {
+            throw "The Store upload artifact is missing: $expectedUploadRelativePath"
+        }
+        $actualUploadHash = (Get-FileHash -Algorithm SHA256 -LiteralPath $uploadPath).Hash.ToLowerInvariant()
+        $documentedUploadHash = $uploadHashMatch.Groups["hash"].Value.ToLowerInvariant()
+        if ($documentedUploadHash -ne $actualUploadHash) {
+            throw "The Partner Center draft Store upload SHA-256 does not match the current artifact."
+        }
     }
 }
 if (-not $draft.Contains('Restricted capability justification for Submission options:')) {
@@ -60,10 +74,11 @@ if (-not $draft.Contains('`runFullTrust`')) {
 
 Add-Type -AssemblyName System.Drawing
 $screenshots = @(
-    "koyomado-store-calendar-ja.png",
-    "koyomado-store-event-editor-ja.png",
-    "koyomado-store-day-agenda-ja.png",
-    "koyomado-store-moon-theme-ja.png"
+    foreach ($language in @("ja", "en")) {
+        foreach ($view in @("calendar", "event-editor", "day-agenda", "moon-theme", "week")) {
+            "koyomado-store-$view-$language.png"
+        }
+    }
 )
 foreach ($name in $screenshots) {
     $path = Join-Path $projectRoot "docs\release\final-strict\store-assets\$name"

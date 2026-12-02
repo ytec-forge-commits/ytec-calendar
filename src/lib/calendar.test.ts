@@ -20,6 +20,13 @@ describe("calendar utilities", () => {
     expect(cells.find((cell) => cell.dateKey === "2026-07-21")?.isToday).toBe(true);
   });
 
+  it("月曜始まりでは日曜を直前の週の末尾に置く", () => {
+    const cells = getMonthCells(new Date(2026, 10, 1), new Date(2026, 10, 1), "monday");
+    expect(cells[0].dateKey).toBe("2026-10-26");
+    expect(cells[6]).toMatchObject({ dateKey: "2026-11-01", isToday: true, isCurrentMonth: true });
+    expect(cells.at(-1)?.dateKey).toBe("2026-12-06");
+  });
+
   it("日付キーはローカル日付を維持する", () => {
     expect(toDateKey(new Date(2026, 0, 5))).toBe("2026-01-05");
   });

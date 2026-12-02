@@ -1,6 +1,11 @@
+use super::localization::Language;
 use std::path::{Path, PathBuf};
 
-fn resolve_manual_path(executable: &Path, packaged: bool) -> Result<PathBuf, String> {
+fn resolve_manual_path(
+    executable: &Path,
+    packaged: bool,
+    language: Language,
+) -> Result<PathBuf, String> {
     let directory = executable
         .parent()
         .ok_or("アプリの配置を確認できません。")?;
@@ -12,7 +17,7 @@ fn resolve_manual_path(executable: &Path, packaged: bool) -> Result<PathBuf, Str
     } else {
         directory.to_path_buf()
     };
-    let manual = directory.join("Koyomado操作説明書.pdf");
+    let manual = directory.join(language.text("Koyomado操作説明書.pdf", "Koyomado-Manual.en.pdf"));
     if !manual.is_file() {
         return Err("同梱の操作説明書が見つかりません。アプリをフォルダー全体で展開し直してください。Store版は再インストール前に予定データをバックアップしてください。".into());
     }
@@ -20,9 +25,13 @@ fn resolve_manual_path(executable: &Path, packaged: bool) -> Result<PathBuf, Str
 }
 
 #[tauri::command]
-pub(crate) fn open_user_manual() -> Result<(), String> {
+pub(crate) fn open_user_manual(language: Language) -> Result<(), String> {
     let executable = std::env::current_exe().map_err(|_| "アプリの配置を確認できません。")?;
-    let manual = resolve_manual_path(&executable, super::current_process_has_package_identity()?)?;
+    let manual = resolve_manual_path(
+        &executable,
+        super::current_process_has_package_identity()?,
+        language,
+    )?;
     open_pdf(&manual)
 }
 
@@ -79,7 +88,7 @@ mod tests {
         let pdf = root.join("Koyomado操作説明書.pdf");
         fs::write(&pdf, b"%PDF-1.7\nsynthetic").unwrap();
         assert_eq!(
-            resolve_manual_path(&root.join("koyomado.exe"), false).unwrap(),
+            resolve_manual_path(&root.join("koyomado.exe"), false, Language::Ja).unwrap(),
             pdf
         );
     }
@@ -93,7 +102,7 @@ mod tests {
         fs::write(&pdf, b"%PDF-1.7\nsynthetic").unwrap();
         fs::write(root.join("app/Koyomado操作説明書.pdf"), b"decoy").unwrap();
         assert_eq!(
-            resolve_manual_path(&root.join("app/koyomado.exe"), true).unwrap(),
+            resolve_manual_path(&root.join("app/koyomado.exe"), true, Language::Ja).unwrap(),
             pdf
         );
     }
@@ -102,9 +111,26 @@ mod tests {
     fn missing_or_directory_manual_fails_without_creating_data() {
         let root = fixture();
         fs::create_dir(root.join("Koyomado操作説明書.pdf")).unwrap();
-        assert!(resolve_manual_path(&root.join("koyomado.exe"), false).is_err());
+        assert!(resolve_manual_path(&root.join("koyomado.exe"), false, Language::Ja).is_err());
         assert!(!root.join("data").exists());
-        assert!(resolve_manual_path(&root.join("app/koyomado.exe"), true).is_err());
+        assert!(resolve_manual_path(&root.join("app/koyomado.exe"), true, Language::Ja).is_err());
         assert!(!root.join("docs").exists());
+    }
+
+    #[test]
+    fn english_manual_uses_the_bundled_english_file_in_both_editions() {
+        let root = fixture();
+        fs::create_dir(root.join("docs")).unwrap();
+        for (executable, packaged, manual) in [
+            ("koyomado.exe", false, "Koyomado-Manual.en.pdf"),
+            ("app/koyomado.exe", true, "docs/Koyomado-Manual.en.pdf"),
+        ] {
+            let expected = root.join(manual);
+            fs::write(&expected, b"%PDF-1.7\nEnglish synthetic guide").unwrap();
+            assert_eq!(
+                resolve_manual_path(&root.join(executable), packaged, Language::En).unwrap(),
+                expected
+            );
+        }
     }
 }
