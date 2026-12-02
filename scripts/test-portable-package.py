@@ -1,4 +1,5 @@
 """Run portable packaging in a fixture; verify the actual archive contract."""
+import json
 import os
 import shutil
 import subprocess
@@ -12,6 +13,8 @@ ROOT = Path(__file__).resolve().parents[1]
 
 class PortablePackage(unittest.TestCase):
     def test_portable_archive_includes_english_guide_and_dependency_notices(self):
+        version = json.loads((ROOT / "package.json").read_text(encoding="utf-8"))["version"]
+        archive_name = f"koyomado-v{version}-windows-portable.zip"
         with tempfile.TemporaryDirectory(prefix="koyomado-package-test-", dir=ROOT.parent) as temporary:
             fixture = Path(temporary)
             (fixture / "scripts").mkdir()
@@ -28,7 +31,7 @@ class PortablePackage(unittest.TestCase):
             result = subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(fixture / "scripts/package-portable.ps1"), "-SkipBuild", "-ExecutablePath", str(executable)], capture_output=True, env=environment)
             error = result.stderr.decode("utf-8", errors="replace").replace(str(ROOT), "<candidate>").replace(str(fixture), "<fixture>")
             self.assertEqual(result.returncode, 0, "Packaging must finish in the isolated fixture: " + error)
-            with zipfile.ZipFile(fixture / "release/koyomado-v1.1.0-windows-portable.zip") as archive:
+            with zipfile.ZipFile((fixture / "release" / archive_name)) as archive:
                 self.assertIsNone(archive.testzip())
                 names = set(archive.namelist())
                 self.assertIn("Koyomado.en.pdf", names)

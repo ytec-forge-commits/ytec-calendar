@@ -1,5 +1,6 @@
 """Exercise signed release assembly with an explicitly supplied public certificate."""
 import hashlib
+import json
 import os
 import shutil
 import subprocess
@@ -16,6 +17,8 @@ class SignedRelease(unittest.TestCase):
         certificate_file = os.environ.get("KOYOMADO_TEST_PUBLIC_CERTIFICATE")
         if not certificate_file:
             self.skipTest("An approved existing signing certificate's public file is required")
+        version = json.loads((ROOT / "package.json").read_text(encoding="utf-8"))["version"]
+        archive_name = f"koyomado-v{version}-windows-portable.zip"
         with tempfile.TemporaryDirectory(prefix="koyomado-signed-test-", dir=ROOT.parent) as temporary:
             fixture = Path(temporary)
             (fixture / "scripts").mkdir()
@@ -38,13 +41,13 @@ class SignedRelease(unittest.TestCase):
             self.assertTrue(english.is_file(), "Signed Release must publish the English PDF too")
             self.assertEqual(english.read_bytes(), (ROOT / "docs/Koyomado.en.pdf").read_bytes())
             hashes = dict(line.split("  ", 1)[::-1] for line in (release / "SHA256SUMS.txt").read_text().splitlines())
-            self.assertEqual(set(hashes), {"koyomado-v1.1.0-windows-portable.zip", "Koyomado.pdf", "Koyomado.en.pdf", "Y-TEC-CodeSigning-Public.cer"})
-            with zipfile.ZipFile(release / "koyomado-v1.1.0-windows-portable.zip") as archive:
+            self.assertEqual(set(hashes), {archive_name, "Koyomado.pdf", "Koyomado.en.pdf", "Y-TEC-CodeSigning-Public.cer"})
+            with zipfile.ZipFile(release / archive_name) as archive:
                 self.assertEqual(archive.read("Koyomado.en.pdf"), english.read_bytes())
             english.write_bytes(b"mismatched English PDF")
             hashes["Koyomado.en.pdf"] = hashlib.sha256(english.read_bytes()).hexdigest()
             (release / "SHA256SUMS.txt").write_text("\n".join(f"{value}  {name}" for name, value in hashes.items()) + "\n", encoding="utf-8")
-            verify = "$public = [System.Security.Cryptography.X509Certificates.X509Certificate2]::new($env:KOYOMADO_TEST_PUBLIC_CERTIFICATE); & './scripts/verify-direct-release.ps1' -ArchivePath './release/koyomado-v1.1.0-windows-portable.zip' -ManualPath './release/Koyomado.pdf' -EnglishManualPath './release/Koyomado.en.pdf' -CertificatePath './release/Y-TEC-CodeSigning-Public.cer' -HashPath './release/SHA256SUMS.txt' -ExpectedVersion '1.1.0' -ExpectedThumbprint $public.Thumbprint"
+            verify = f"$public = [System.Security.Cryptography.X509Certificates.X509Certificate2]::new($env:KOYOMADO_TEST_PUBLIC_CERTIFICATE); & './scripts/verify-direct-release.ps1' -ArchivePath './release/{archive_name}' -ManualPath './release/Koyomado.pdf' -EnglishManualPath './release/Koyomado.en.pdf' -CertificatePath './release/Y-TEC-CodeSigning-Public.cer' -HashPath './release/SHA256SUMS.txt' -ExpectedVersion '{version}' -ExpectedThumbprint $public.Thumbprint"
             rejected = subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", verify], cwd=fixture, capture_output=True, env=environment)
             self.assertNotEqual(rejected.returncode, 0, "A standalone English PDF differing from the ZIP must be rejected")
 

@@ -633,7 +633,8 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
 .settings-status { padding: 8px 10px; border-radius: 8px; background: var(--accent-soft); color: var(--accent-strong); }
 .toast { z-index: 30; position: fixed; left: 50%; bottom: 24px; max-width: min(520px, calc(100vw - 32px)); transform: translateX(-50%); padding: 11px 17px; border: 1px solid var(--border-strong); border-radius: 11px; background: var(--surface-solid); box-shadow: var(--shadow); color: var(--text); font-size: .75rem; }
 .drag-instruction { z-index: 45; position: fixed; left: 50%; bottom: 24px; max-width: min(540px, calc(100vw - 32px)); transform: translateX(-50%); padding: 10px 15px; border: 1px solid var(--border-strong); border-radius: 999px; background: var(--accent-strong); box-shadow: var(--shadow); color: var(--accent-text); font-size: .72rem; font-weight: 700; white-space: nowrap; pointer-events: none; }
-.notification-backdrop { position: fixed; z-index: 60; inset: 0; display: flex; align-items: flex-end; justify-content: flex-end; padding: 24px; background: rgba(20, 30, 28, .2); backdrop-filter: blur(2px); }
+.notification-backdrop[open] { position: fixed; inset: 0; display: flex; align-items: flex-end; justify-content: flex-end; width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; padding: 24px; border: 0; color: inherit; background: rgba(20, 30, 28, .2); backdrop-filter: blur(2px); }
+.notification-backdrop::backdrop { background: transparent; }
 .notification-popup { width: min(480px, calc(100vw - 32px)); display: grid; grid-template-columns: 48px minmax(0, 1fr); gap: 12px; padding: 18px; border: 1px solid var(--border-strong); border-radius: 18px; background: var(--surface-solid); box-shadow: 0 24px 70px rgba(18, 30, 26, .35); }
 .notification-icon { width: 48px; height: 48px; display: grid; place-items: center; border-radius: 15px; background: var(--accent-soft); color: var(--accent-strong); font-family: var(--font-ui); font-size: 1.25rem; }
 .notification-copy { min-width: 0; display: grid; gap: 4px; }
@@ -754,7 +755,7 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
   .agenda-list { max-height: calc(100vh - 190px); padding: 11px; }
   .agenda-event { grid-template-columns: 4px 48px minmax(0, 1fr) 14px; gap: 7px; padding: 7px; }
   .drag-instruction { bottom: 12px; max-width: calc(100vw - 20px); padding-inline: 11px; font-size: .62rem; }
-  .notification-backdrop { padding: 10px; }
+  .notification-backdrop[open] { padding: 10px; }
   .notification-popup { width: 100%; grid-template-columns: 40px minmax(0, 1fr); padding: 13px; border-radius: 14px; }
   .notification-icon { width: 40px; height: 40px; border-radius: 12px; }
   .notification-actions { display: grid; grid-template-columns: 1fr 1fr; }

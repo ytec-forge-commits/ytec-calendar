@@ -1272,6 +1272,7 @@ function App() {
           onOpen={() => {
             const event = currentNotification.event;
             acknowledgeNotification();
+            setSearchOpen(false);
             showCalendarDate(event.date);
             openEventEditor(event);
           }}
@@ -1284,9 +1285,25 @@ function App() {
 
 function NotificationPopup({ notification, remaining, onAcknowledge, onOpen }: { notification: DueNotification; remaining: number; onAcknowledge: () => void; onOpen: () => void }) {
   const event = notification.event;
+  const dialog = useRef<HTMLDialogElement>(null);
+  const acknowledgeButton = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    const node = dialog.current;
+    node?.showModal();
+    acknowledgeButton.current?.focus();
+    return () => node?.close();
+  }, [notification.key]);
+
   return (
-    <div className="notification-backdrop" role="presentation">
-      <section className="notification-popup" role="alertdialog" aria-modal="true" aria-labelledby="notification-title">
+    <dialog
+      className="notification-backdrop"
+      ref={dialog}
+      role="alertdialog"
+      aria-labelledby="notification-title"
+      onCancel={(event) => event.preventDefault()}
+    >
+      <section className="notification-popup">
         <div className="notification-icon" aria-hidden="true">♬</div>
         <div className="notification-copy">
           <p className="section-kicker">REMINDER{remaining > 1 ? t(" ・ あと{0}件", [remaining - 1]) : ""}</p>
@@ -1297,10 +1314,10 @@ function NotificationPopup({ notification, remaining, onAcknowledge, onOpen }: {
         </div>
         <div className="notification-actions">
           <button type="button" className="secondary-button" onClick={onOpen}>{t("予定を開く")}</button>
-          <button type="button" className="primary-button" autoFocus onClick={onAcknowledge}>{t("OK（音を止める）")}</button>
+          <button type="button" className="primary-button" ref={acknowledgeButton} onClick={onAcknowledge}>{t("OK（音を止める）")}</button>
         </div>
       </section>
-    </div>
+    </dialog>
   );
 }
 
