@@ -1,6 +1,6 @@
 # Koyomado Microsoft Store submission draft
 
-Prepared: 2026-10-17 (JST), version 1.1.0 release candidate
+Updated: 2026-12-02 (JST), 1.2.0 submission candidate
 
 This document is a pre-submission working note. It does not authorize package upload, certification submission, Git push, Release publication, or Forge publication.
 
@@ -8,7 +8,7 @@ This document is a pre-submission working note. It does not authorize package up
 
 - Product: Koyomado
 - Store ID: `9P6WFRBWG8X5`
-- Submission: a new 1.1.0 update submission has not been created or inspected. The previous Submission 1 reference belongs to the historical 1.0 release.
+- Submission: planned for Koyomado 1.2.0. Final package pending.
 - Package identity name: `Y-TEC.Koyomado`
 - Publisher: `CN=F7BD381A-C29C-41A4-B039-8E9962198E21`
 - Publisher display name: `Y-TEC`
@@ -57,13 +57,14 @@ The questionnaire must be answered according to the exact wording shown by IARC.
 
 ## Store package
 
-- Upload file: `release/koyomado-v1.1.0-store-x64.msixupload`
-- SHA-256: `75a46e62457de0e207d02574b3fdc918556bf1ac2255bb91463af82f7d3262c6`
+- Upload file: pending
+- SHA-256: pending
 - Package architecture: x64
-- Version: 1.1.0.0
+- Version: pending
+- Target package version: 1.2.0.0
 - Device family selection: Windows 10/11 Desktop
 
-The upload is an external action and requires an explicit confirmation immediately before selecting the file in Partner Center.
+After the final package is built, record its confirmed version, relative path and SHA-256. Run the submission check with artifact verification enabled before using this draft.
 
 ## Japanese Store listing
 
@@ -71,23 +72,25 @@ The upload is an external action and requires an explicit confirmation immediate
 
 Koyomadoは、Windowsデスクトップへウィジェットのように置いて使える、落ち着いたデザインのカレンダーです。
 
-月間カレンダーと直近7日間の予定を一画面で確認し、予定の追加・編集・コピー・ドラッグ移動をすばやく行えます。土曜・日曜・日本の祝日を色分けし、祝日の名前も表示します。
+月間カレンダーと時間軸付きの週間表示を切り替えられます。ミニ表示では今日とこれから7日間の予定を確認できます。予定のキーワード検索や、よく使う予定のひな型にも対応しています。
 
 毎日・毎週・毎月・毎年の繰り返し予定、誕生日や記念日、複数日にまたがる予定、指定時刻のポップアップ通知に対応しています。通知音は内蔵音から選べるほか、自分の音声ファイルも使用できます。
 
 Google Calendarとの同期は任意です。利用者自身が用意したGoogle OAuthクライアントを使い、最大3アカウントと双方向同期できます。連携しない場合は、予定を端末内だけで管理できます。
 
-背景テーマは8種類、表示倍率は80～130%から選択できます。ウィンドウ位置はディスプレイ構成ごとに保存され、タスクバー・タスクトレイの表示方法も設定できます。
+背景テーマは8種類、表示倍率は80～130%から選べます。ディスプレイとウィンドウの配置を指定でき、日本語・英語の切り替えにも対応しています。アプリ内で選んだ言語の操作説明書を開けます。
 
 KoyomadoはApache License 2.0で公開しているオープンソースソフトウェアです。
 
-### What's new in version 1.1.0
+### What's new
 
-Store版でもGoogle Drive等の同期フォルダーを予定の保存先に指定できます。アプリ内のZIPバックアップ・空フォルダーへの復元、毎日・毎週・毎月の自動バックアップと1～100世代の保持設定を追加しました。ZIPでStore版とポータブル版の間を移行できます。複数起動時の変更検知・競合保存保護と日英マニュアルも更新しています。Google連携は復元後に再設定が必要で、最初の同期は受信・照合のみを行います。
+日本語・英語の切り替え、週間表示、日曜・月曜始まり、ミニ表示、予定検索、予定のひな型、ディスプレイ内の配置を追加しました。同じ時間帯の予定は週間表示で横に3件まで並び、残りは一覧で確認できます。小さいウィンドウでのヘッダー表示と、再起動時の位置・サイズ復元も改善しました。
 
 ### Feature list
 
-- 月間カレンダーと直近7日間の予定を一画面で確認
+- 月間・週間・ミニ表示、日曜・月曜始まり
+- 予定名・場所・メモの検索と予定のひな型
+- 日本語・英語の画面と操作説明書
 - 土曜・日曜・日本の祝日を色分けし、祝日名を表示
 - 予定の追加・編集・コピー・削除・ドラッグ移動
 - 毎日・毎週・毎月・毎年の繰り返し予定と記念日
@@ -107,11 +110,9 @@ Store版でもGoogle Drive等の同期フォルダーを予定の保存先に指
 
 ## English Store listing
 
-The application UI is Japanese. Japanese and English manuals are included. Do not claim English UI support. The English listing must clearly state that the interface is currently Japanese.
-
 ### Description
 
-Koyomado is a calm, desktop-friendly calendar for Windows 10 and Windows 11. It keeps a monthly calendar and the next seven days of events in one focused window, with clear color treatment for weekends and Japanese public holidays.
+Koyomado is a desktop calendar for Windows 10 and Windows 11. Switch between a monthly calendar and a weekly timetable, or use Mini view to see today and the next seven days. Search event details and save frequently used events as templates.
 
 Create, edit, copy, delete, and drag events between dates. Koyomado supports multi-day events, daily/weekly/monthly/yearly recurrence, birthdays and anniversaries, and configurable popup reminders with built-in or custom notification sounds.
 
@@ -119,15 +120,17 @@ Optional Google Calendar integration provides two-way synchronization with up to
 
 Choose from eight background themes, adjust the interface scale from 80% to 130%, and select taskbar, system-tray, or combined window behavior. Window positions are saved for each display configuration.
 
-Koyomado is open-source software released under the Apache License 2.0. The application interface is Japanese; Japanese and English operation manuals are included.
+Koyomado is open-source software under the Apache License 2.0. The interface is available in Japanese and English. Open the matching user manual directly from Settings.
 
-### What's new in version 1.1.0
+### What's new
 
-Choose a calendar-data folder, including a Drive-synchronized folder, in either edition. Save and restore ZIP backups, migrate between Store and portable editions, and schedule daily, weekly or monthly automatic backups with 1-100 retained generations. Concurrent-use change detection and save-conflict protection have been improved. Google integration requires setup after a restore; its first sync only receives and reconciles Google data. Japanese and English manuals are included.
+This update adds English, a weekly timetable, Sunday- or Monday-first weeks, Mini view, event search, reusable templates, and window placement across displays. The weekly timetable shows up to three overlapping timed events side by side. Open the overflow list to see the rest. The toolbar also fits better in smaller windows, and window size is restored correctly after restarting.
 
 ### Feature list
 
-- Monthly calendar and upcoming seven-day agenda
+- Month, Week, and Mini views with Sunday- or Monday-first weeks
+- Search event titles, locations and notes, and reuse templates
+- Japanese and English interface and user manuals
 - Japanese public holidays and weekend color coding
 - Add, edit, copy, delete, and drag events
 - Recurring, anniversary, and multi-day events
@@ -142,7 +145,7 @@ Choose a calendar-data folder, including a Drive-synchronized folder, in either 
 
 ## Selected Store screenshots
 
-All selected screenshots are PNG, 1440 x 900, generated from the frozen 1.0.0 candidate in a browser preview with synthetic schedule data only. They satisfy Microsoft's desktop minimum of 1366 x 768.
+The Japanese (`-ja.png`) and English (`-en.png`) sets are 1440 × 900 PNGs from the current frontend. They were captured with synthetic schedules in an isolated browser fixture. Use the set that matches the listing language.
 
 1. `docs/release/final-strict/store-assets/koyomado-store-calendar-ja.png`
    - Caption: 月間カレンダーと直近7日間の予定を、一つの落ち着いた画面で確認できます。
@@ -152,10 +155,16 @@ All selected screenshots are PNG, 1440 x 900, generated from the frozen 1.0.0 ca
    - Caption: 予定がある日を選ぶと、その日の予定をポップアップで確認できます。
 4. `docs/release/final-strict/store-assets/koyomado-store-moon-theme-ja.png`
    - Caption: 8種類の背景テーマから、デスクトップに合う落ち着いた配色を選べます。
-5. `docs/release/final-strict/store-assets/koyomado-store-settings-ja.png`
-   - Caption: 表示倍率、タスクバー・トレイ動作、自動起動、通知音をまとめて調整できます。
+5. `docs/release/final-strict/store-assets/koyomado-store-week-ja.png`
+   - Caption: 週間の時間割で予定を時刻ごとに確認できます。
 
-The settings screenshot contains a web-preview-only note for the disabled autostart control. Prefer the first four screenshots for initial submission; use the fifth only if its context is acceptable.
+English set
+
+1. `docs/release/final-strict/store-assets/koyomado-store-calendar-en.png` — See your month and the next seven days in one view.
+2. `docs/release/final-strict/store-assets/koyomado-store-event-editor-en.png` — Set dates, repeating events and reminders in the event editor.
+3. `docs/release/final-strict/store-assets/koyomado-store-day-agenda-en.png` — Select a date to see every event for that day.
+4. `docs/release/final-strict/store-assets/koyomado-store-moon-theme-en.png` — Choose from eight themes.
+5. `docs/release/final-strict/store-assets/koyomado-store-week-en.png` — See timed events on a weekly grid.
 
 ## Certification notes draft
 
@@ -169,7 +178,7 @@ Restricted capability justification for Submission options: Koyomado is a packag
 
 ## Protected final actions
 
-The historical 1.0 final-strict review limitation is retained in prior Git history; it is not a 1.1.0 review result. For this 1.1.0 candidate, consult the dated release-check report and exact artifact hashes. The installed synthetic test package has a separate identity and is not the Partner Center artifact. This draft does not authorize any of the following actions:
+Use only a final package whose version and hash have been verified for this release. This draft does not authorize any of the following actions:
 
 - upload the `.msixupload` file;
 - save completed Partner Center sections if they include externally visible declarations;

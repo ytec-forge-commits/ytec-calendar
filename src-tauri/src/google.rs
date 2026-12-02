@@ -283,15 +283,25 @@ fn open_browser(url: &str) -> Result<(), String> {
     Ok(())
 }
 
-fn oauth_success_html() -> &'static str {
-    "<!doctype html><html lang=\"ja\"><meta charset=\"utf-8\"><title>Koyomado</title><body style=\"font-family:system-ui;padding:40px;background:#eef5f1;color:#23352e\"><h1>Koyomadoと接続しました</h1><p>このタブを閉じて、Koyomadoへ戻ってください。</p></body></html>"
+fn oauth_success_html(language: super::localization::Language) -> &'static str {
+    language.text(
+        "<!doctype html><html lang=\"ja\"><meta charset=\"utf-8\"><title>Koyomado</title><body style=\"font-family:system-ui;padding:40px;background:#eef5f1;color:#23352e\"><h1>Koyomadoと接続しました</h1><p>このタブを閉じて、Koyomadoへ戻ってください。</p></body></html>",
+        "<!doctype html><html lang=\"en\"><meta charset=\"utf-8\"><title>Koyomado</title><body style=\"font-family:system-ui;padding:40px;background:#eef5f1;color:#23352e\"><h1>Connected to Koyomado</h1><p>Close this tab and return to Koyomado.</p></body></html>",
+    )
 }
 
-fn oauth_error_html() -> &'static str {
-    "<!doctype html><html lang=\"ja\"><meta charset=\"utf-8\"><title>Koyomado</title><body style=\"font-family:system-ui;padding:40px;background:#fff1f1;color:#613333\"><h1>接続を完了できませんでした</h1><p>Koyomadoへ戻って、もう一度お試しください。</p></body></html>"
+fn oauth_error_html(language: super::localization::Language) -> &'static str {
+    language.text(
+        "<!doctype html><html lang=\"ja\"><meta charset=\"utf-8\"><title>Koyomado</title><body style=\"font-family:system-ui;padding:40px;background:#fff1f1;color:#613333\"><h1>接続を完了できませんでした</h1><p>Koyomadoへ戻って、もう一度お試しください。</p></body></html>",
+        "<!doctype html><html lang=\"en\"><meta charset=\"utf-8\"><title>Koyomado</title><body style=\"font-family:system-ui;padding:40px;background:#fff1f1;color:#613333\"><h1>Could not connect</h1><p>Return to Koyomado and try again.</p></body></html>",
+    )
 }
 
-fn wait_for_authorization(listener: TcpListener, expected_state: &str) -> Result<String, String> {
+fn wait_for_authorization(
+    listener: TcpListener,
+    expected_state: &str,
+    language: super::localization::Language,
+) -> Result<String, String> {
     listener
         .set_nonblocking(true)
         .map_err(|error| format!("Google認証の待受を開始できません: {error}"))?;
@@ -323,9 +333,9 @@ fn wait_for_authorization(listener: TcpListener, expected_state: &str) -> Result
                 let error = parameter("error");
                 let success = state.as_deref() == Some(expected_state) && code.is_some();
                 let html = if success {
-                    oauth_success_html()
+                    oauth_success_html(language)
                 } else {
-                    oauth_error_html()
+                    oauth_error_html(language)
                 };
                 let response = format!(
                     "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
@@ -1804,7 +1814,10 @@ pub(crate) async fn google_sync_all() -> Result<GoogleSyncResult, String> {
         .map_err(|error| format!("Google同期処理を完了できません: {error}"))?
 }
 
-fn connect_account_blocking(config: GoogleOAuthClient) -> Result<GoogleConnectionResult, String> {
+fn connect_account_blocking(
+    config: GoogleOAuthClient,
+    language: super::localization::Language,
+) -> Result<GoogleConnectionResult, String> {
     let listener = TcpListener::bind("127.0.0.1:0")
         .map_err(|error| format!("Google認証用のローカルポートを開けません: {error}"))?;
     let port = listener
@@ -1829,7 +1842,7 @@ fn connect_account_blocking(config: GoogleOAuthClient) -> Result<GoogleConnectio
         .set_pkce_challenge(challenge)
         .url();
     open_browser(authorization_url.as_str())?;
-    let code = wait_for_authorization(listener, csrf.secret())?;
+    let code = wait_for_authorization(listener, csrf.secret(), language)?;
     let token = client
         .exchange_code(AuthorizationCode::new(code))
         .set_pkce_verifier(verifier)
@@ -1885,8 +1898,9 @@ fn connect_account_blocking(config: GoogleOAuthClient) -> Result<GoogleConnectio
 #[tauri::command]
 pub(crate) async fn google_connect_account(
     client: GoogleOAuthClient,
+    language: super::localization::Language,
 ) -> Result<GoogleConnectionResult, String> {
-    tauri::async_runtime::spawn_blocking(move || connect_account_blocking(client))
+    tauri::async_runtime::spawn_blocking(move || connect_account_blocking(client, language))
         .await
         .map_err(|error| format!("Google接続処理を完了できません: {error}"))?
 }

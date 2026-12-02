@@ -1,6 +1,6 @@
 # Koyomado
 
-In Settings, choose 「操作説明書を開く」 to open the bundled PDF in Windows' default viewer. No network connection or Google sign-in is required.
+Choose **Open user manual** in Settings to open the bundled PDF for the selected language. No network connection or Google sign-in is required.
 
 [日本語](README.md) | English
 
@@ -8,11 +8,11 @@ Koyomado is a simple Windows calendar that can sit on your desktop like a widget
 
 Version **1.1.5** fixes a save error affecting calendars with yearly recurring events imported from Google Calendar. It preserves existing event data, concurrent-edit protection, calendar format v5 and backup ZIP format v1.
 
-The app interface is in Japanese. See the [English PDF guide](https://github.com/ytec-forge-commits/ytec-calendar/releases/download/v1.1.5/Koyomado.en.pdf), [Japanese PDF guide](https://github.com/ytec-forge-commits/ytec-calendar/releases/download/v1.1.5/Koyomado.pdf), [English changelog](CHANGELOG.en.md), and [privacy policy](PRIVACY.en.md). Check the [official website](https://ytec.cloudfree.jp/forge/en/projects/koyomado/) for the version available from each store.
+In **1.2.0**, choose **Settings → 表示言語 / Language → English** to switch to English. The initial language is Japanese, and your choice is remembered on this PC. This repository includes the [English guide](docs/Koyomado-Manual.en.pdf) and the [Japanese guide](docs/Koyomado操作説明書.pdf). Check the [official website](https://ytec.cloudfree.jp/forge/en/projects/koyomado/) for the version available from each store.
 
 - Official website: https://ytec.cloudfree.jp/forge/en/projects/koyomado/
 - Microsoft Store (recommended): https://apps.microsoft.com/detail/9P6WFRBWG8X5
-- Portable edition: https://github.com/ytec-forge-commits/ytec-calendar/releases/download/v1.1.5/koyomado-v1.1.5-windows-portable.zip
+- Published portable edition: [GitHub Releases](https://github.com/ytec-forge-commits/ytec-calendar/releases/latest)
 - Supported operating systems: Windows 10 / 11 (64-bit)
 - License: Apache License 2.0
 
@@ -40,14 +40,21 @@ The app interface is in Japanese. See the [English PDF guide](https://github.com
 
 Koyomado does not include printing, PDF export, advertising, analytics, or a proprietary Koyomado cloud server.
 
+## What’s new in 1.2.0
+
+- Switch between **Month** and **Week** and choose Sunday or Monday under **Start of week**. Week shows up to three overlapping timed events side by side. Select **more** to open the remaining events.
+- **Mini** shows today and the next seven days. Use the search icon or Ctrl+F to search titles, locations, and notes.
+- Right-click an event and choose **Save as a template**. Use **Event templates** when adding another event. Templates are stored on this PC.
+- **Window placement** lets you choose a display and one of nine positions. Placement uses the area outside the taskbar. The app restores the window position and size when you restart with the same display configuration.
+
 ## Getting started
 
-1. For everyday use, install the [Microsoft Store edition](https://apps.microsoft.com/detail/9P6WFRBWG8X5). When portability is needed, extract the [portable edition](https://github.com/ytec-forge-commits/ytec-calendar/releases/download/v1.1.5/koyomado-v1.1.5-windows-portable.zip) ZIP where you intend to keep it.
+1. For everyday use, install the [Microsoft Store edition](https://apps.microsoft.com/detail/9P6WFRBWG8X5). For portability, extract the ZIP from [GitHub Releases](https://github.com/ytec-forge-commits/ytec-calendar/releases/latest) where you intend to keep it.
 2. Launch the Store edition from the Start menu, or run `koyomado.exe` for the portable edition.
 3. Open the gear menu in the upper-right corner and configure the display mode and Windows startup behavior.
 4. Move and resize the window as desired. Koyomado will restore that placement the next time it starts with the same monitor configuration.
 
-The default mode shows Koyomado only on the taskbar, and the close button exits the application. In “system tray only” or “both” mode, closing or minimizing hides the window; use “Exit” from the tray menu to quit completely.
+The default mode shows Koyomado in the taskbar. Closing the window exits the app. In **System tray only** or **Both**, closing the window hides it. Select **Quit** from the tray menu to exit.
 
 The Microsoft Store edition uses a Windows StartupTask. If Windows disables it, enable Koyomado under Settings > Apps > Startup. The portable edition continues to wait up to five minutes after sign-in for its executable to become available, which helps on computers where Google Drive starts slowly. Before moving the portable folder, turn startup off, then turn it on again after the move.
 
@@ -67,7 +74,7 @@ Enable recurrence in the event editor to configure an interval and end condition
 - Yearly: suitable for birthdays and anniversaries
 - End condition: never, on a specified date, or after a specified number of occurrences
 
-When editing or deleting a recurring event from the calendar, you can choose either “this event only” or “the entire series.” Dragging one occurrence moves only that occurrence. Holding Ctrl while dragging creates an independent copy.
+When editing or deleting a recurring event from the calendar, you can choose either “This occurrence” or “The entire series.” Dragging one occurrence moves only that occurrence. Holding Ctrl while dragging creates an independent copy.
 
 ## Google Calendar integration
 
@@ -81,7 +88,7 @@ The illustrated manual on the official website and in the distribution ZIP expla
 
 The JSON file containing the complete client secret can be downloaded when the OAuth client is created. After importing it into Koyomado, keep the original JSON private and back it up in a safe location. If it is lost, the simplest recovery is to rotate the client secret in Google Auth Platform and download a new JSON file. If rotation is unavailable, create a new Desktop client.
 
-Event data and synchronization settings are stored in the data folder for the edition in use, while Google refresh tokens are stored in Windows Credential Manager. When moving the portable edition to another computer, reauthorize each Google account on that computer. See the [privacy policy](PRIVACY.md) for details.
+Event data and synchronization settings are stored in the data folder for the edition in use, while Google refresh tokens are stored in Windows Credential Manager. When moving the portable edition to another computer, reauthorize each Google account on that computer. See the [privacy policy](PRIVACY.en.md) for details.
 
 ## Data storage and distribution channels
 
@@ -90,13 +97,13 @@ Event data and synchronization settings are stored in the data folder for the ed
 | Microsoft Store | `%LOCALAPPDATA%\Packages\Y-TEC.Koyomado_y7q84f7nwz24j\LocalState\Koyomado\data` | Microsoft Store | Microsoft Store distribution signature |
 | Portable | `data` next to `koyomado.exe` | Extract the new ZIP and preserve the existing `data` | Y-TEC self-signature plus published SHA-256 |
 
-The editions use separate default data locations. For manual migration from published v1.0.0, exit both editions, launch and exit the Store edition once, then copy the contents of the old `data` folder to the new location. Keep the source as a backup until events, settings, and custom sounds have been verified. The corrected source also supports folder selection below. Concurrent use can duplicate Google synchronization and reminders. On the same PC they share Google refresh tokens in Windows Credential Manager, so disconnecting an account in one edition requires reauthorization in the other.
+The editions use separate default data locations. Use **ZIP backup and restore** to migrate between editions. To keep using an existing folder, see **Choosing a data folder** below. Running both editions on one PC can produce duplicate reminders. Windows Credential Manager shares Google credentials between editions on the same PC. Disconnecting an account in one edition requires reauthorization in the other.
 
 Store-edition data is held in the package `LocalState`. Store updates normally retain it, but uninstalling the app can remove it. Before uninstalling or resetting Windows, exit Koyomado and copy the Store `data` folder to a separate backup location. Portable data remains next to the executable unless it is overwritten during a ZIP update.
 
 ### Choosing a data folder (1.1.0)
 
-Both editions can select a Google Drive or other locally accessible sync folder in Settings > Calendar data location. Select a Windows folder, not a Drive web URL.
+Both editions can select a Google Drive or other locally accessible sync folder in Settings > Calendar data folder. Select a Windows folder, not a Drive web URL.
 
 1. Create a dedicated empty folder, or select the existing portable `data` folder containing `calendar-data.json`.
 2. Use the folder picker or enter a path and inspect it. Review event counts and the proposed action before confirming; inspection does not change the active location.
@@ -157,7 +164,7 @@ Automatic backup settings are PC-local: select a separate folder, daily/weekly (
 
 ## Development
 
-Building the ZIP feature from source requires Rust 1.88 or newer, matching `zip 9.0.4`.
+Building from source requires Rust 1.88 or newer. The ZIP dependency is pinned in `src-tauri/Cargo.toml`.
 
 Development requires Node.js, npm, stable Rust, and the Windows development environment required by Tauri 2.
 
@@ -191,7 +198,8 @@ MSIX packaging uses MakeAppx from the Windows SDK. Use the exact Package Identit
 
 ```powershell
 npm run tauri:build
-powershell -NoProfile -ExecutionPolicy Bypass -File scripts/package-msix.ps1 -SkipBuild -PackageVersion 1.1.5.0 -CreateUpload
+$version = (Get-Content -Raw package.json | ConvertFrom-Json).version
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts/package-msix.ps1 -SkipBuild -PackageVersion "${version}.0" -CreateUpload
 npm run test:store-submission
 ```
 

@@ -30,7 +30,7 @@ from reportlab.platypus import (
 ROOT = Path(__file__).resolve().parents[1]
 ASSET_DIR = ROOT / "docs" / "manual-assets"
 VERSION = json.loads((ROOT / "package.json").read_text(encoding="utf-8"))["version"]
-RELEASE_DATE = "2026年11月25日（説明書更新）"
+RELEASE_DATE = "2026年12月2日"
 OFFICIAL_URL = "https://ytec.cloudfree.jp/forge/projects/koyomado/"
 SOURCE_URL = "https://github.com/ytec-forge-commits/ytec-calendar"
 CONTACT_URL = "https://ytec.cloudfree.jp/forge/contact/"
@@ -40,11 +40,12 @@ GOOGLE_CALENDAR_API_URL = "https://console.cloud.google.com/apis/library/calenda
 GOOGLE_AUTH_OVERVIEW_URL = "https://console.cloud.google.com/auth/overview"
 GOOGLE_AUTH_AUDIENCE_URL = "https://console.cloud.google.com/auth/audience"
 GOOGLE_AUTH_CLIENTS_URL = "https://console.cloud.google.com/auth/clients"
+GOOGLE_CALENDAR_QUICKSTART_URL = "https://developers.google.com/workspace/calendar/api/quickstart/go"
 GOOGLE_CREDENTIALS_URL = "https://developers.google.com/workspace/guides/create-credentials#desktop-app"
 GOOGLE_USER_DATA_URL = "https://developers.google.com/terms/api-services-user-data-policy"
 GOOGLE_AUDIENCE_HELP_URL = "https://support.google.com/cloud/answer/15549945?hl=ja"
 GOOGLE_VERIFICATION_HELP_URL = "https://support.google.com/cloud/answer/13464323?hl=ja"
-TOTAL_PAGES = 32
+TOTAL_PAGES = 34
 
 PAGE_W, PAGE_H = A4
 MARGIN_X = 17 * mm
@@ -244,14 +245,16 @@ def screenshot_pair(
     left: tuple[str, str],
     right: tuple[str, str],
     styles: dict[str, ParagraphStyle],
+    widths_mm: tuple[float, float] | None = None,
 ) -> Table:
     gap = 4 * mm
     cell_width = (CONTENT_W - gap) / 2
     image_width = cell_width - 5 * mm
     cells = []
-    for filename, caption in (left, right):
+    widths = [width * mm for width in widths_mm] if widths_mm else [image_width, image_width]
+    for (filename, caption), width in zip((left, right), widths):
         cells.append([
-            screenshot(filename, image_width),
+            screenshot(filename, width),
             Spacer(1, 1.2 * mm),
             p(caption, styles["body_tiny"]),
         ])
@@ -556,8 +559,8 @@ def build_story(styles: dict[str, ParagraphStyle]) -> list:
         Spacer(1, 5 * mm),
         p("WINDOWS DESKTOP CALENDAR", styles["cover_kicker"]),
         p("Koyomado 操作説明書", styles["cover_title"]),
-        p("予定を、いつでも目に入る場所へ。<br/>デスクトップにそっと置いて使える、シンプルな月カレンダーです。", styles["cover_subtitle"]),
-        screenshot("calendar-v1.png", 156 * mm),
+        p("予定を、いつでも目に入る場所へ。<br/>デスクトップにそっと置いて使える、シンプルなカレンダーです。", styles["cover_subtitle"]),
+        screenshot("current/calendar-ja.png", 156 * mm),
         Spacer(1, 6 * mm),
         two_cards([
             ("対応環境", "Windows 10 / 11（64bit）<br/>Store版・ポータブル版"),
@@ -592,7 +595,7 @@ def build_story(styles: dict[str, ParagraphStyle]) -> list:
     # 3: screen overview
     page_title(story, styles, "SCREEN", "画面の見かた", "中央が月カレンダー、左が今日と直近7日間の予定を示すサイドバーです。")
     story.extend([
-        screenshot("calendar-v1.png", 155 * mm),
+        screenshot("current/calendar-ja.png", 155 * mm),
         Spacer(1, 4 * mm),
         two_cards([
             ("1  月を移動", "上部の左右矢印で前月・翌月へ移動。「今日」は、押した時点の現在日へ戻ります。"),
@@ -610,7 +613,7 @@ def build_story(styles: dict[str, ParagraphStyle]) -> list:
 
     # 4: create/edit/delete
     page_title(story, styles, "SCHEDULE", "予定を追加・編集・削除する", "開始日と終了日を持つ予定を登録できます。必要に応じて時刻、場所、メモ、色を加えてください。")
-    image = screenshot("period-editor-v1.png", 96 * mm)
+    image = screenshot("current/editor-ja.png", 96 * mm)
     details = [
         p("入力できる内容", styles["h2"]),
         bullet("<b>予定名</b>: 必須、80文字まで", styles),
@@ -648,7 +651,7 @@ def build_story(styles: dict[str, ParagraphStyle]) -> list:
     # 5: multi-day events
     page_title(story, styles, "MULTI-DAY", "連休・出張・日をまたぐ予定", "9月1日から3日までの休みなどは、1件の期間予定として登録できます。")
     story.extend([
-        screenshot("multi-day-v1.png", 152 * mm),
+        screenshot("current/calendar-ja.png", 152 * mm),
         Spacer(1, 4 * mm),
         two_cards([
             ("終日の複数日予定", "開始日を9月1日、終了日を9月3日、終日をONにすると、1日・2日・3日の各日に同じ予定を表示します。"),
@@ -675,7 +678,7 @@ def build_story(styles: dict[str, ParagraphStyle]) -> list:
             ("Ctrl + ドラッグでコピー", "Ctrlキーを押したまま予定を別の日へドラッグ。元を残し、移動先へ複製します。"),
         ], styles, [PURPLE_PALE, SKY_PALE, GREEN_PALE]),
         Spacer(1, 5 * mm),
-        screenshot("calendar-v1.png", 145 * mm),
+        screenshot("current/context-menu-ja.png", 77 * mm),
         Spacer(1, 4 * mm),
         card("コピーされる内容", "予定名、期間、終日／時刻、場所、メモ、色、繰り返し条件をコピーします。複数日予定では日数を保ったまま、貼り付け先を新しい開始日にします。Ctrl＋ドラッグした繰り返し予定の1回分は、独立した通常予定としてコピーします。", styles, SAND_PALE),
         Spacer(1, 3 * mm),
@@ -692,7 +695,7 @@ def build_story(styles: dict[str, ParagraphStyle]) -> list:
     # 7: recurrence setup
     page_title(story, styles, "RECURRENCE", "繰り返し予定を設定する", "周期、間隔、曜日、終了条件を組み合わせて、定期予定と記念日を登録できます。")
     story.extend([
-        screenshot("recurrence-v1.png", 145 * mm),
+        screenshot("current/recurrence-ja.png", 95 * mm),
         Spacer(1, 4 * mm),
         data_table([
             ("毎日", "1日ごと、2日ごとなど。連日の当番や服薬予定"),
@@ -714,7 +717,7 @@ def build_story(styles: dict[str, ParagraphStyle]) -> list:
             ("繰り返し全体", "元の予定名、時刻、期間、周期、色などを更新します。削除すると、過去・未来の表示と個別例外を含むシリーズ全体を削除します。"),
         ], styles, [SKY_PALE, PURPLE_PALE]),
         Spacer(1, 4 * mm),
-        screenshot("agenda.png", 118 * mm),
+        screenshot("current/agenda-ja.png", 118 * mm),
         Spacer(1, 3 * mm),
         p("日の予定一覧", styles["h2"]),
         p("予定がある日付を左クリックすると、その日の予定を一覧表示します。同じ日に5件以上あってもここですべて確認でき、予定を選ぶと編集できます。", styles["body"]),
@@ -729,7 +732,7 @@ def build_story(styles: dict[str, ParagraphStyle]) -> list:
     # 9: appearance
     page_title(story, styles, "APPEARANCE", "背景・サイドバー・ウィンドウ", "デスクトップに馴染む8つの背景と、置き方に合わせた2段階の最小幅を用意しています。")
     story.extend([
-        screenshot("settings-v1.png", 126 * mm),
+        screenshot("language-settings-ja.png", 126 * mm),
         Spacer(1, 3 * mm),
         p("8つの背景テーマ", styles["h2"]),
         p("朝もや / 森の息吹 / 藤の夕暮れ / 陽だまり / 月夜の水面 / 空のそよ風 / 桜かすみ / 白樺の朝", styles["body"]),
@@ -759,7 +762,7 @@ def build_story(styles: dict[str, ParagraphStyle]) -> list:
         ], styles, [GREEN_PALE, SKY_PALE]),
         Spacer(1, 5 * mm),
         p("Windows起動時に自動起動", styles["h2"]),
-        step(1, "右上の歯車を開く", "「表示と起動の設定」を開きます。", styles),
+        step(1, "右上の歯車を開く", "「表示・通知・起動の設定」を開きます。", styles),
         step(2, "自動起動をON", "「Windows起動時に自動起動」のスイッチを選びます。Store版はWindowsのスタートアップタスク、ポータブル版は実行ファイルを待つ遅延起動を登録します。", styles),
         step(3, "Windows側で無効にした場合", "Store版はWindowsの「設定」-「アプリ」-「スタートアップ」でも状態を確認できます。利用者または組織の設定で拒否されている場合は、Koyomadoから勝手に解除しません。", styles),
         card("ポータブル版のフォルダーを移動するとき", "移動前に自動起動をOFFにし、移動後のkoyomado.exeから再びONにします。Google Driveの準備が遅いPCでは、実行ファイルが利用可能になるまで最大5分待機します。", styles, SKY_PALE),
@@ -811,7 +814,7 @@ def build_story(styles: dict[str, ParagraphStyle]) -> list:
     ])
 
     # 13: data and update
-    page_title(story, styles, "DATA AND UPDATE", "データ保存・持ち運び・更新", "予定と設定は暗号化せず、配布方法ごとのdataフォルダーへ保存します。Googleの更新トークンだけはWindows資格情報マネージャーへ保存します。")
+    page_title(story, styles, "DATA AND UPDATE", "データ保存・持ち運び・更新", "予定と設定は暗号化せず、選択した保存先へ保存します。Googleの更新トークンだけはWindows資格情報マネージャーへ保存します。")
     story.extend([
         two_cards([
             ("Microsoft Store版", "%LOCALAPPDATA%\\Packages\\Y-TEC.Koyomado_y7q84f7nwz24j\\LocalState\\Koyomado\\data<br/>Store更新時も同じ場所を使用"),
@@ -948,12 +951,13 @@ def build_story(styles: dict[str, ParagraphStyle]) -> list:
     page_title(story, styles, "GOOGLE CLOUD 4", "規約を確認し、Desktopクライアントを作る", "Koyomadoが必要とするのは「デスクトップ アプリ」用のOAuthクライアントです。APIキーやウェブアプリ用クライアントではありません。")
     story.extend([
         step(1, "API利用規約を確認", "表示されたGoogle APIサービスのユーザーデータポリシーを読み、同意できる場合だけチェックして作成します。", styles),
-        step(2, "「クライアント」を開く", "「OAuth クライアントを作成」を押し、アプリケーションの種類で「デスクトップ アプリ」を選びます。名前はKoyomado Desktopなどで構いません。", styles),
+        step(2, "「クライアント」を開く", "「OAuth クライアントを作成」を押し、アプリケーションの種類で「デスクトップ アプリ」を選びます。名前はKoyomado Desktopなどで構いません。AIエージェント用のオプションが表示されてもオフのまま進めます。", styles),
         url_link("OAuthクライアント", GOOGLE_AUTH_CLIENTS_URL, styles),
         Spacer(1, 2.5 * mm),
         screenshot_figure("oauth/07-oauth-user-data-policy.png", "図7  規約を確認し、同意する場合だけチェックして「作成」。", styles),
         Spacer(1, 2.5 * mm),
         screenshot_figure("oauth/08-create-desktop-client.png", "図8  種類は必ず「デスクトップ アプリ」。名前は自分が判別しやすいもので構いません。", styles),
+        url_link("Google公式のCalendar API設定手順", GOOGLE_CALENDAR_QUICKSTART_URL, styles),
         PageBreak(),
     ])
 
@@ -1005,15 +1009,15 @@ def build_story(styles: dict[str, ParagraphStyle]) -> list:
     page_title(story, styles, "KOYOMADO CONNECT 1", "KoyomadoへJSONを読み込む", "Google CloudからダウンロードしたDesktop app用JSONを、Koyomadoの設定画面へ読み込みます。")
     story.extend([
         compact_steps([
-            (1, "歯車を開く", "「表示と起動の設定」を開きます。"),
+            (1, "歯車を開く", "「表示・通知・起動の設定」を開きます。"),
             (2, "Google連携をON", "ONにしたときだけGoogle連携設定が表示されます。"),
             (3, "JSONを選択", "ダウンロードしたclient_secret_...jsonを選びます。"),
             (4, "読込完了を確認", "ボタンが「JSONを読み直す」へ変わり、「OAuthクライアント設定を読み込みました」と表示されれば成功です。"),
         ], CONTENT_W, styles),
         Spacer(1, 3 * mm),
         screenshot_pair(
-            ("oauth/14-koyomado-json-select.png", "図13  Googleカレンダー連携をONにして「JSONを選択」。"),
-            ("oauth/15-koyomado-json-loaded.png", "図14  読込後は「JSONを読み直す」に変わります。"),
+            ("current/google-setup-ja.png", "図13  Googleカレンダー連携をONにして「JSONを選択」。"),
+            ("current/google-loaded-ja.png", "図14  読込後は「JSONを読み直す」に変わります。"),
             styles,
         ),
         Spacer(1, 4 * mm),
@@ -1130,6 +1134,7 @@ def build_story(styles: dict[str, ParagraphStyle]) -> list:
         step(2, "歯車から保存先を確認", "「予定データの保存先」で「フォルダーを選択」、または絶対パスを入力して「このフォルダーを確認」を押します。予定件数を確認する段階では切り替わりません。", styles),
         step(3, "コピーまたは既存データ利用を確定", "空フォルダーでは「現在のデータをコピーして切り替える」。予定のあるフォルダーでは「選択先の既存データを使う」。勝手に統合・上書きせず、コピー・照合成功後に切り替えます。", styles),
         step(4, "再起動せず予定を確認", "切替後に予定と通知音を確認します。元フォルダーはそのまま残ります。編集中の旧保存先の入力は新保存先へ書き込まず、入力を保持して知らせます。", styles),
+        screenshot_figure("current/storage-ja.png", "設定の「予定データの保存先」。画面内のパスは入力例です。", styles, 108 * mm),
         Spacer(1, 4 * mm),
         card("接続できない場合", "未接続・未同期のフォルダーでは空の予定を作らず、標準へ勝手に戻しません。ドライブと同期完了を確認してください。途中のコピーも自動削除せず残すので、元を保全し別の空フォルダーでやり直します。", styles, ROSE_PALE),
         Spacer(1, 3 * mm),
@@ -1141,6 +1146,7 @@ def build_story(styles: dict[str, ParagraphStyle]) -> list:
         step(1, "他PCでの編集を止め、同期完了を確認", "共有フォルダー利用時は、まだ届いていない変更を含められません。切替や移行の前は各PCの同期完了を確認します。", styles),
         step(2, "保存先を指定", "設定の「ZIPバックアップ・復元」で「ZIPの保存先を選択」。予定データのフォルダー外にある、未使用のZIPファイル名を指定します。", styles),
         step(3, "ZIPを保存する", "「ZIPを保存する」を押し、ボタン近くの「ZIPを保存・照合しました」を確認します。同名ファイルは上書きしません。大切なZIPは予定データと別の媒体にも保管してください。1.1.2は既存の重複IDを予定を削除せず修復し、修復前JSONも保存先へ退避・照合します。退避は自動削除せず非公開で保管します。", styles),
+        screenshot_figure("current/backup-ja.png", "手動バックアップの保存先と「ZIPを保存する」。", styles, 108 * mm),
         Spacer(1, 4 * mm),
         data_table([("含むもの", "現在の予定・削除済み予定・外観設定・通知音・Google予定との紐付け"), ("含まないもの", "OAuthクライアント、トークン、PCごとの保存先・位置・自動設定、過去の履歴"), ("形式と上限", "ZIP形式v1。合計256MB、1ファイル32MB、2048項目まで"), ("暗号化", "暗号化しません。予定・アカウント情報を含むため非公開で管理")], styles, 44 * mm),
         Spacer(1, 4 * mm),
@@ -1153,6 +1159,7 @@ def build_story(styles: dict[str, ParagraphStyle]) -> list:
         step(2, "移行先でZIPと空フォルダーを選ぶ", "「復元するZIPを選択」と「復元先フォルダーを選択」を使い、「ZIPの内容を確認」を押します。現在の予定へ上書きせず、空の専用フォルダーへ復元します。", styles),
         step(3, "日時・件数を確認して確定", "確認段階では未復元です。「確認したZIPを復元して切り替える」を押すと展開・照合後に切り替わります。再起動は不要。元の予定とZIPは残ります。", styles),
         step(4, "予定と音を確認、Googleは再設定", "予定・期間・繰り返し・通知音を確認します。Google連携はOFFとなるため、OAuthクライアントを再読込し、各アカウントを再認証します。自動バックアップ設定も移行先で指定します。", styles),
+        screenshot_figure("current/restore-ja.png", "ZIPと復元先を指定し、「ZIPの内容を確認」へ進みます。", styles, 108 * mm),
         Spacer(1, 3 * mm),
         card("復元後のGoogle初回同期", "各アカウントの最初の同期は全件受信とID照合だけで、Google側へ追加・更新・削除しません。紐付く予定はGoogleの最新を優先し、未照合の復元予定は同期対象から外してローカルに残します。古い削除を送信しません。元内容はZIPに残り、2回目以降は通常同期へ戻ります。", styles, GREEN_PALE),
         Spacer(1, 3 * mm),
@@ -1164,6 +1171,7 @@ def build_story(styles: dict[str, ParagraphStyle]) -> list:
         step(1, "自動バックアップを有効化", "設定で「自動バックアップを有効にする」をONにし、予定データと別の専用フォルダーを指定します。", styles),
         step(2, "作成間隔と世代数を選ぶ", "毎日、毎週（月曜区切り）、毎月（1日区切り）から選択。残す世代数は1～100、初期値10です。", styles),
         step(3, "設定を保存して最終結果を確認", "「自動バックアップ設定を保存」を押し、最終成功とエラーを確認します。起動中に約60秒ごとに期限を確認し、各期間1回作成します。終了中の未実行分は次回起動時に1回作成します。", styles),
+        screenshot_figure("current/auto-backup-ja.png", "作成間隔と残す世代数を設定します。", styles, 108 * mm),
         Spacer(1, 3 * mm),
         two_cards([("整理するZIP", "新しいZIPの保存・再読込・照合に成功した後だけ、このPCのこの系列で作成した未変更の古いZIPを世代数まで整理します。"), ("残すZIP", "手動ZIP、別系列、改変されたZIPは自動削除しません。削除権限がないものや中断時の未登録ZIPも残る場合があります。")], styles, [GREEN_PALE, SAND_PALE]),
         Spacer(1, 4 * mm),
@@ -1172,12 +1180,43 @@ def build_story(styles: dict[str, ParagraphStyle]) -> list:
         card("同期サービスについて", "Drive等のクライアントによるファイル同期はGoogleカレンダー連携のON/OFFとは別です。共有範囲を確認し、共有先に機密の予定やOAuth設定を置かないでください。", styles, SKY_PALE),
     ])
     story.append(PageBreak())
+    page_title(story, styles, "LANGUAGE AND VIEWS", "表示言語・カレンダー表示を切り替える", "右上の歯車を押すと、このPCで使う表示言語と画面の配置を選べます。")
+    story.extend([
+        step(1, "日本語と英語を切り替える", "「表示言語 / Language」で「日本語」または「English」を選びます。「操作説明書を開く」は、選んだ言語のPDFを開きます。", styles),
+        step(2, "月間・週間・ミニ表示", "上部の「月間」「週間」で切り替えます。「週の始まり」は日曜・月曜を選べます。同じ時間帯の予定は3件まで並び、「ほか○件」を押すと残りを確認できます。「ミニ」では今日とこれから7日間を確認できます。", styles),
+        step(3, "予定の検索・ひな型", "虫眼鏡またはCtrl+Fで予定名・場所・メモを検索します。予定を右クリックして「ひな型に保存」を選ぶと、新規予定の作成時に再利用できます。", styles),
+        step(4, "画面内の位置を指定", "「ディスプレイ内の配置」でディスプレイを選び、左上・中央・右下などのボタンを押します。位置とサイズは、同じディスプレイ構成での再起動後に復元されます。", styles),
+        screenshot_pair(
+            ("language-settings-ja.png", "設定画面の表示言語と操作説明書。"),
+            ("current/week-ja.png", "週間表示。同じ時間帯の予定は「ほか2件」から一覧を開けます。"),
+            styles,
+        ),
+        Spacer(1, 4 * mm),
+        screenshot_figure("current/week-start-ja.png", "「週の始まり」で日曜始まりと月曜始まりを選べます。", styles, 137 * mm),
+    ])
+    story.append(PageBreak())
+    page_title(story, styles, "QUICK TOOLS", "検索・ひな型・ミニ表示を使う", "予定を探し、よく使う入力を再利用して、作業中も直近の予定を確認できます。")
+    story.extend([
+        screenshot_pair(
+            ("current/search-ja.png", "検索結果から予定を選ぶと、対象の日付に移動します。"),
+            ("current/context-menu-ja.png", "右クリックからひな型に保存し、新規予定を追加するときに選びます。"),
+            styles,
+        ),
+        Spacer(1, 4 * mm),
+        screenshot_pair(
+            ("current/mini-ja.png", "ミニ表示で今日とこれから7日間を確認します。"),
+            ("current/placement-ja.png", "設定からディスプレイと配置を選びます。"),
+            styles,
+            widths_mm=(46, 77),
+        ),
+        PageBreak(),
+    ])
     page_title(story, styles, "STARTUP RECOVERY · 1.1.4", "起動時に保存先へ接続できないとき", "Google Driveやネットワークドライブの準備より先にKoyomadoが起動しても、アプリを終了せず読み込みをやり直せます。")
     story.extend([
-        screenshot_figure("startup-retry-wait-114.png", "自動再読み込みの待機中。残り回数を表示します（合成データの説明用画面）。", styles, 160 * mm),
+        screenshot_figure("current/retry-wait-ja.png", "自動再読み込みの待機中。残り回数を表示します（合成データの説明用画面）。", styles, 160 * mm),
         step(1, "接続・同期・権限を確認", "「カレンダーを開けませんでした」が出たら、Google Driveなどの起動・サインイン・同期完了と、保存先の読み書き権限を確認します。", styles),
         step(2, "自動再読み込みを待つ", "初回の読み込み失敗後、10秒間隔で最大3回、自動で再試行します。読み込みに成功すると通常のカレンダーへ戻ります。", styles),
-        screenshot_figure("startup-retry-stopped-114.png", "自動再読み込み終了後も、接続を確認して「再読み込み」を押せます。", styles, 160 * mm),
+        screenshot_figure("current/retry-stopped-ja.png", "自動再読み込み終了後も、接続を確認して「再読み込み」を押せます。", styles, 160 * mm),
         step(3, "手動で「再読み込み」", "自動再試行が終わっていても、接続が戻ったら「再読み込み」を押します。再起動は不要です。通常画面へ戻ったら、予定と保存先を確認してから編集します。", styles),
         step(4, "別の既存データを使う場合", "同じ画面の保存先指定、またはZIP復元から明示的に切り替えられます。保存先の確認・切替・復元の操作中は自動再読み込みを待機し、処理が重ならないようにします。", styles),
         card("元の予定データを守ります", "接続できないだけで空の予定を作ったり、標準保存先へ自動で戻したりしません。自動再試行の終了はデータの削除を意味しません。破損や権限の問題は再読み込みだけで直るとは限らないため、元のフォルダーを残して原因を確認してください。保存形式v5・ZIP形式v1は変更していません。", styles, GREEN_PALE),

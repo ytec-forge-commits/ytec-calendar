@@ -1,3 +1,4 @@
+import { getLanguage, translate as t } from "./localization";
 import gentleChimesUrl from "../assets/sounds/gentle-chimes.ogg";
 import deepDropUrl from "../assets/sounds/deep-drop.ogg";
 import smallBellUrl from "../assets/sounds/small-bell.ogg";
@@ -100,11 +101,19 @@ export function collectDueNotifications(
 }
 
 export function reminderLabel(minutes: number): string {
-  if (minutes === 0) return "開始時刻";
-  if (minutes % 10_080 === 0) return `${minutes / 10_080}週間前`;
-  if (minutes % 1_440 === 0) return `${minutes / 1_440}日前`;
-  if (minutes % 60 === 0) return `${minutes / 60}時間前`;
-  return `${minutes}分前`;
+  if (minutes === 0) return t("開始時刻");
+  if (getLanguage() === "en") {
+    const interval = ([[10_080, "week"], [1_440, "day"], [60, "hour"], [1, "minute"]] as const).find(([period]) => minutes % period === 0);
+    if (interval) {
+      const [period, unit] = interval;
+      const count = minutes / period;
+      return `${count} ${unit}${count === 1 ? "" : "s"} before`;
+    }
+  }
+  if (minutes % 10_080 === 0) return t("{0}週間前", [minutes / 10_080]);
+  if (minutes % 1_440 === 0) return t("{0}日前", [minutes / 1_440]);
+  if (minutes % 60 === 0) return t("{0}時間前", [minutes / 60]);
+  return t("{0}分前", [minutes]);
 }
 
 export function reminderInputParts(minutes: number): { amount: number; unit: ReminderUnit } {
@@ -182,12 +191,12 @@ interface ParsedMidi {
 function readVariableLength(bytes: Uint8Array, cursor: { value: number }): number {
   let result = 0;
   for (let count = 0; count < 4; count += 1) {
-    if (cursor.value >= bytes.length) throw new Error("MIDIデータが途中で終了しています");
+    if (cursor.value >= bytes.length) throw new Error(t("MIDIデータが途中で終了しています"));
     const value = bytes[cursor.value++];
     result = (result << 7) | (value & 0x7f);
     if ((value & 0x80) === 0) return result;
   }
-  throw new Error("MIDIの可変長データが正しくありません");
+  throw new Error(t("MIDIの可変長データが正しくありません"));
 }
 
 function readUint32(bytes: Uint8Array, offset: number): number {
@@ -196,19 +205,19 @@ function readUint32(bytes: Uint8Array, offset: number): number {
 
 export function parseMidi(bytes: Uint8Array): ParsedMidi {
   if (bytes.length < 14 || new TextDecoder().decode(bytes.slice(0, 4)) !== "MThd") {
-    throw new Error("MIDIファイルのヘッダーを確認できません");
+    throw new Error(t("MIDIファイルのヘッダーを確認できません"));
   }
   const headerLength = readUint32(bytes, 4);
-  if (headerLength < 6 || bytes.length < 8 + headerLength) throw new Error("MIDIヘッダーが正しくありません");
+  if (headerLength < 6 || bytes.length < 8 + headerLength) throw new Error(t("MIDIヘッダーが正しくありません"));
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const trackCount = view.getUint16(10);
   const division = view.getUint16(12);
-  if (trackCount === 0 || trackCount > MAX_MIDI_TRACKS) throw new Error("MIDIのトラック数が対応範囲を超えています");
-  if ((division & 0x8000) !== 0 || division === 0) throw new Error("SMPTE時間形式のMIDIには対応していません");
+  if (trackCount === 0 || trackCount > MAX_MIDI_TRACKS) throw new Error(t("MIDIのトラック数が対応範囲を超えています"));
+  if ((division & 0x8000) !== 0 || division === 0) throw new Error(t("SMPTE時間形式のMIDIには対応していません"));
 
   const rawNotes: Array<{ startTick: number; endTick: number; note: number; velocity: number }> = [];
   const pushNote = (note: { startTick: number; endTick: number; note: number; velocity: number }) => {
-    if (rawNotes.length >= MAX_MIDI_NOTES) throw new Error("MIDIの音符数が通知音の対応範囲を超えています");
+    if (rawNotes.length >= MAX_MIDI_NOTES) throw new Error(t("MIDIの音符数が通知音の対応範囲を超えています"));
     rawNotes.push(note);
   };
   const tempos: Array<{ tick: number; microseconds: number }> = [{ tick: 0, microseconds: 500_000 }];
@@ -217,33 +226,33 @@ export function parseMidi(bytes: Uint8Array): ParsedMidi {
   let eventCount = 0;
   for (let trackIndex = 0; trackIndex < trackCount; trackIndex += 1) {
     if (offset + 8 > bytes.length || new TextDecoder().decode(bytes.slice(offset, offset + 4)) !== "MTrk") {
-      throw new Error("MIDIトラックを確認できません");
+      throw new Error(t("MIDIトラックを確認できません"));
     }
     const trackEnd = offset + 8 + readUint32(bytes, offset + 4);
-    if (trackEnd > bytes.length) throw new Error("MIDIトラックが途中で終了しています");
+    if (trackEnd > bytes.length) throw new Error(t("MIDIトラックが途中で終了しています"));
     const cursor = { value: offset + 8 };
     const active = new Map<string, Array<{ tick: number; velocity: number }>>();
     let tick = 0;
     let runningStatus = 0;
     while (cursor.value < trackEnd) {
       eventCount += 1;
-      if (eventCount > MAX_MIDI_EVENTS) throw new Error("MIDIのイベント数が通知音の対応範囲を超えています");
+      if (eventCount > MAX_MIDI_EVENTS) throw new Error(t("MIDIのイベント数が通知音の対応範囲を超えています"));
       tick += readVariableLength(bytes, cursor);
       latestTick = Math.max(latestTick, tick);
       let status = bytes[cursor.value++];
       let firstData: number | undefined;
       if (status < 0x80) {
-        if (!runningStatus) throw new Error("MIDIのランニングステータスが正しくありません");
+        if (!runningStatus) throw new Error(t("MIDIのランニングステータスが正しくありません"));
         firstData = status;
         status = runningStatus;
       } else if (status < 0xf0) {
         runningStatus = status;
       }
       if (status === 0xff) {
-        if (cursor.value >= trackEnd) throw new Error("MIDIメタイベントが途中で終了しています");
+        if (cursor.value >= trackEnd) throw new Error(t("MIDIメタイベントが途中で終了しています"));
         const type = bytes[cursor.value++];
         const length = readVariableLength(bytes, cursor);
-        if (cursor.value + length > trackEnd) throw new Error("MIDIメタイベントが途中で終了しています");
+        if (cursor.value + length > trackEnd) throw new Error(t("MIDIメタイベントが途中で終了しています"));
         if (type === 0x51 && length === 3) {
           tempos.push({
             tick,
@@ -256,7 +265,7 @@ export function parseMidi(bytes: Uint8Array): ParsedMidi {
       if (status === 0xf0 || status === 0xf7) {
         const length = readVariableLength(bytes, cursor);
         cursor.value += length;
-        if (cursor.value > trackEnd) throw new Error("MIDI SysExが途中で終了しています");
+        if (cursor.value > trackEnd) throw new Error(t("MIDI SysExが途中で終了しています"));
         continue;
       }
       const command = status & 0xf0;
@@ -264,7 +273,7 @@ export function parseMidi(bytes: Uint8Array): ParsedMidi {
       const data1 = firstData ?? bytes[cursor.value++];
       const hasSecond = command !== 0xc0 && command !== 0xd0;
       const data2 = hasSecond ? bytes[cursor.value++] : 0;
-      if (cursor.value > trackEnd) throw new Error("MIDIイベントが途中で終了しています");
+      if (cursor.value > trackEnd) throw new Error(t("MIDIイベントが途中で終了しています"));
       if (command !== 0x80 && command !== 0x90) continue;
       const key = `${channel}:${data1}`;
       if (command === 0x90 && data2 > 0) {
@@ -283,7 +292,7 @@ export function parseMidi(bytes: Uint8Array): ParsedMidi {
     }
     offset = trackEnd;
   }
-  if (!rawNotes.length) throw new Error("再生できる音符がMIDIに含まれていません");
+  if (!rawNotes.length) throw new Error(t("再生できる音符がMIDIに含まれていません"));
 
   const tempoMap = [...tempos]
     .sort((left, right) => left.tick - right.tick)
@@ -357,7 +366,7 @@ export async function playNotificationSound(settings: NotificationSettings): Pro
   if (settings.soundId === "silent" || settings.volume <= 0) return { stop: () => undefined };
   if (settings.soundId === "custom") {
     const custom = settings.customSound;
-    if (!custom) throw new Error("カスタム通知音が設定されていません");
+    if (!custom) throw new Error(t("カスタム通知音が設定されていません"));
     const bytes = await loadCustomNotificationSound(custom.storedFileName);
     if (custom.kind === "midi") return playMidi(bytes, settings.volume);
     const url = URL.createObjectURL(new Blob([Uint8Array.from(bytes).buffer], { type: custom.mimeType }));
@@ -368,12 +377,12 @@ export async function playNotificationSound(settings: NotificationSettings): Pro
       await audio.play();
     } catch (error) {
       URL.revokeObjectURL(url);
-      throw new Error(`この音声を再生できません: ${String(error)}`, { cause: error });
+      throw new Error(t("この音声を再生できません: {0}", [String(error)]), { cause: error });
     }
     return { stop: () => { audio.pause(); audio.currentTime = 0; URL.revokeObjectURL(url); } };
   }
   const option = BUILT_IN_NOTIFICATION_SOUNDS.find((sound) => sound.id === settings.soundId);
-  if (!option?.sourceUrl) throw new Error("選択した標準通知音を確認できません");
+  if (!option?.sourceUrl) throw new Error(t("選択した標準通知音を確認できません"));
   const audio = new Audio(option.sourceUrl);
   audio.loop = true;
   audio.volume = Math.max(0, Math.min(1, settings.volume / 100));

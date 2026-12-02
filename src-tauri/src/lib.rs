@@ -11,7 +11,7 @@ use std::{
 use tauri::{
     menu::{Menu, MenuItem},
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
-    Manager, PhysicalPosition, PhysicalSize, WindowEvent,
+    LogicalSize, Manager, PhysicalPosition, PhysicalSize, WindowEvent,
 };
 #[cfg(windows)]
 use windows::{
@@ -25,8 +25,10 @@ mod credentials;
 mod data_safety_tests;
 mod event_ids;
 mod google;
+mod localization;
 mod manual;
 mod storage;
+mod window_position;
 
 const CALENDAR_DATA_VERSION: u32 = 5;
 const WINDOW_STATE_VERSION: u32 = 2;
@@ -569,6 +571,7 @@ struct TrackedWindow {
     state: WindowPlacement,
     last_saved: Instant,
     restoring: bool,
+    mini_mode: bool,
 }
 
 struct WindowTracker(Mutex<TrackedWindow>);
@@ -1469,7 +1472,167 @@ fn apply_sidebar_window_mode<R: tauri::Runtime>(
 
 #[tauri::command]
 fn set_sidebar_window_mode(window: tauri::WebviewWindow, collapsed: bool) -> Result<(), String> {
+    if window
+        .state::<WindowTracker>()
+        .0
+        .lock()
+        .map_err(|_| "ウィンドウの表示状態を確認できません")?
+        .mini_mode
+    {
+        return Ok(());
+    }
     apply_sidebar_window_mode(&window, collapsed)
+}
+
+fn mini_window_placement(monitor: &MonitorGeometry, normal: &WindowPlacement) -> WindowPlacement {
+    let scaled = |logical: u32| (logical * monitor.scale_milli + 500) / 1000;
+    let width = scaled(390).min(monitor.work_width);
+    let height = scaled(620).min(monitor.work_height);
+    WindowPlacement {
+        x: normal.x.clamp(
+            monitor.work_x,
+            monitor.work_x + (monitor.work_width - width) as i32,
+        ),
+        y: normal.y.clamp(
+            monitor.work_y,
+            monitor.work_y + (monitor.work_height - height) as i32,
+        ),
+        width,
+        height,
+        maximized: false,
+    }
+}
+
+fn set_calendar_placement<R: tauri::Runtime>(
+    window: &tauri::WebviewWindow<R>,
+    placement: &WindowPlacement,
+    mini_mode: bool,
+    sidebar_collapsed: bool,
+) -> tauri::Result<()> {
+    if window.is_maximized()? {
+        window.unmaximize()?;
+    }
+    if mini_mode {
+        window.set_min_size(Some(LogicalSize::new(340, 420)))?;
+    } else {
+        window.set_min_size(Some(PhysicalSize::new(
+            sidebar_min_width(sidebar_collapsed),
+            MIN_WINDOW_HEIGHT,
+        )))?;
+    }
+    window.set_size(PhysicalSize::new(placement.width, placement.height))?;
+    window.set_position(PhysicalPosition::new(placement.x, placement.y))?;
+    if placement.maximized {
+        window.maximize()?;
+    }
+    Ok(())
+}
+
+#[tauri::command]
+fn set_calendar_mini_mode(
+    window: tauri::WebviewWindow,
+    tracker: tauri::State<WindowTracker>,
+    enabled: bool,
+    sidebar_collapsed: bool,
+) -> Result<(), String> {
+    let (saved_layout, saved_placement) = {
+        let tracked = tracker
+            .0
+            .lock()
+            .map_err(|_| "ウィンドウの表示状態を確認できません")?;
+        if tracked.mini_mode == enabled {
+            return Ok(());
+        }
+        (tracked.layout_id.clone(), tracked.state.clone())
+    };
+    let window_error = |error| format!("カレンダーのウィンドウを調整できません: {error}");
+    let (layout_id, monitors) = current_monitor_layout(&window)?;
+    let maximized = window.is_maximized().map_err(window_error)?;
+    let position = window.outer_position().map_err(window_error)?;
+    let size = window.inner_size().map_err(window_error)?;
+    let previous = WindowPlacement {
+        x: position.x,
+        y: position.y,
+        width: size.width,
+        height: size.height,
+        maximized,
+    };
+    let normal = if enabled && !maximized {
+        previous.clone()
+    } else {
+        WindowPlacement {
+            maximized: if enabled {
+                maximized
+            } else {
+                saved_placement.maximized
+            },
+            ..saved_placement
+        }
+    };
+    let current_monitor = window.current_monitor().map_err(window_error)?;
+    let monitor = current_monitor
+        .as_ref()
+        .and_then(|current| {
+            monitors
+                .iter()
+                .find(|item| item.x == current.position().x && item.y == current.position().y)
+        })
+        .or_else(|| monitors.first())
+        .ok_or_else(|| "ウィンドウを表示するモニターを確認できません".to_string())?;
+
+    let placement = if enabled {
+        let anchor = WindowPlacement {
+            x: previous.x,
+            y: previous.y,
+            ..normal.clone()
+        };
+        mini_window_placement(monitor, &anchor)
+    } else {
+        let min_width = sidebar_min_width(sidebar_collapsed);
+        if layout_id == saved_layout {
+            fit_window_placement(&monitors, &normal, min_width)
+        } else {
+            load_window_placement(&layout_id)
+                .and_then(|saved| fit_window_placement(&monitors, &saved, min_width))
+        }
+        .unwrap_or_else(|| WindowPlacement {
+            x: monitor.work_x,
+            y: monitor.work_y,
+            ..WindowPlacement::default()
+        })
+    };
+
+    tracker
+        .0
+        .lock()
+        .map_err(|_| "ウィンドウの表示状態を変更できません")?
+        .restoring = true;
+    let result = set_calendar_placement(&window, &placement, enabled, sidebar_collapsed);
+    if result.is_err() {
+        let rollback = if enabled { &normal } else { &previous };
+        let _ = set_calendar_placement(&window, rollback, !enabled, sidebar_collapsed);
+    }
+    {
+        let mut tracked = tracker
+            .0
+            .lock()
+            .map_err(|_| "ウィンドウの表示状態を変更できません")?;
+        tracked.restoring = false;
+        if result.is_ok() {
+            tracked.mini_mode = enabled;
+            tracked.state = if enabled {
+                normal.clone()
+            } else {
+                placement.clone()
+            };
+            tracked.layout_id.clone_from(&layout_id);
+            tracked.last_saved = Instant::now();
+        }
+    }
+    if result.is_ok() {
+        save_window_state(&layout_id, if enabled { &normal } else { &placement });
+    }
+    result.map_err(window_error)
 }
 
 fn apply_window_display_mode<R: tauri::Runtime>(
@@ -1509,28 +1672,25 @@ fn monitor_geometries<R: tauri::Runtime>(
 ) -> Result<Vec<MonitorGeometry>, String> {
     window
         .available_monitors()
-        .map(|monitors| {
-            monitors
-                .iter()
-                .map(|monitor| {
-                    let position = monitor.position();
-                    let size = monitor.size();
-                    let work_area = monitor.work_area();
-                    MonitorGeometry {
-                        x: position.x,
-                        y: position.y,
-                        width: size.width,
-                        height: size.height,
-                        work_x: work_area.position.x,
-                        work_y: work_area.position.y,
-                        work_width: work_area.size.width,
-                        work_height: work_area.size.height,
-                        scale_milli: (monitor.scale_factor() * 1000.0).round() as u32,
-                    }
-                })
-                .collect()
-        })
+        .map(|monitors| monitors.iter().map(monitor_geometry).collect())
         .map_err(|error| format!("モニター構成を確認できません: {error}"))
+}
+
+fn monitor_geometry(monitor: &tauri::Monitor) -> MonitorGeometry {
+    let position = monitor.position();
+    let size = monitor.size();
+    let work_area = monitor.work_area();
+    MonitorGeometry {
+        x: position.x,
+        y: position.y,
+        width: size.width,
+        height: size.height,
+        work_x: work_area.position.x,
+        work_y: work_area.position.y,
+        work_width: work_area.size.width,
+        work_height: work_area.size.height,
+        scale_milli: (monitor.scale_factor() * 1000.0).round() as u32,
+    }
 }
 
 fn monitor_layout_id(monitors: &[MonitorGeometry]) -> String {
@@ -1703,11 +1863,13 @@ fn load_window_placement(layout_id: &str) -> Option<WindowPlacement> {
 }
 
 fn save_window_state(layout_id: &str, placement: &WindowPlacement) {
-    if let Ok(path) = default_data_dir().map(|directory| directory.join("window-state.json")) {
-        let state_file =
-            upsert_window_profile(load_window_state_file(layout_id), layout_id, placement);
-        let _ = write_json_with_backup(&path, &state_file);
-    }
+    let _ = persist_window_state(layout_id, placement);
+}
+
+fn persist_window_state(layout_id: &str, placement: &WindowPlacement) -> Result<(), String> {
+    let path = default_data_dir()?.join("window-state.json");
+    let state_file = upsert_window_profile(load_window_state_file(layout_id), layout_id, placement);
+    write_json_with_backup(&path, &state_file)
 }
 
 fn capture_window_placement<R: tauri::Runtime>(
@@ -1717,7 +1879,7 @@ fn capture_window_placement<R: tauri::Runtime>(
     let position = window
         .outer_position()
         .unwrap_or(PhysicalPosition::new(80, 60));
-    let size = window.outer_size().unwrap_or(PhysicalSize::new(960, 620));
+    let size = window.inner_size().unwrap_or(PhysicalSize::new(960, 620));
     WindowPlacement {
         x: position.x,
         y: position.y,
@@ -1780,7 +1942,7 @@ fn show_main_window<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
                 .state::<WindowTracker>()
                 .0
                 .lock()
-                .map(|tracked| tracked.layout_id != layout_id)
+                .map(|tracked| !tracked.mini_mode && tracked.layout_id != layout_id)
                 .unwrap_or(false);
             if should_restore {
                 if let Ok(mut tracked) = app.state::<WindowTracker>().0.lock() {
@@ -1825,6 +1987,7 @@ pub fn run() {
             state: WindowPlacement::default(),
             last_saved: Instant::now(),
             restoring: true,
+            mini_mode: false,
         })))
         .manage(DisplayModeState(Mutex::new(WindowDisplayMode::Taskbar)))
         .setup(|app| {
@@ -1833,10 +1996,21 @@ pub fn run() {
             if let Ok(mut current) = app.state::<DisplayModeState>().0.lock() {
                 *current = display_mode;
             }
-            let show_item =
-                MenuItem::with_id(app, "show-calendar", "カレンダーを表示", true, None::<&str>)?;
-            let quit_item = MenuItem::with_id(app, "quit-calendar", "終了", true, None::<&str>)?;
+            let language = localization::get_interface_language().unwrap_or_default();
+            let show_item = MenuItem::with_id(
+                app,
+                "show-calendar",
+                language.show_calendar(),
+                true,
+                None::<&str>,
+            )?;
+            let quit_item =
+                MenuItem::with_id(app, "quit-calendar", language.quit(), true, None::<&str>)?;
             let tray_menu = Menu::with_items(app, &[&show_item, &quit_item])?;
+            app.manage(localization::TrayLabels {
+                show: show_item,
+                quit: quit_item,
+            });
             let mut tray_builder = TrayIconBuilder::with_id("main")
                 .menu(&tray_menu)
                 .tooltip("Koyomado")
@@ -1916,7 +2090,7 @@ pub fn run() {
                 let Ok(mut tracked) = tracker.0.lock() else {
                     return;
                 };
-                if tracked.restoring {
+                if tracked.restoring || tracked.mini_mode {
                     return;
                 }
 
@@ -1961,6 +2135,8 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             manual::open_user_manual,
+            localization::get_interface_language,
+            localization::set_interface_language,
             load_app_data,
             save_app_data,
             get_data_directory,
@@ -1979,6 +2155,9 @@ pub fn run() {
             repair_auto_start,
             set_auto_start_state,
             set_sidebar_window_mode,
+            set_calendar_mini_mode,
+            window_position::get_window_displays,
+            window_position::place_calendar_window,
             set_window_display_mode,
             save_custom_notification_sound,
             load_custom_notification_sound,
@@ -2009,6 +2188,68 @@ mod tests {
             work_height: 1040,
             scale_milli: 1000,
         }
+    }
+
+    #[test]
+    fn mini_window_fits_the_work_area_at_the_current_dpi() {
+        let mut display = monitor(0, 1920);
+        display.scale_milli = 1500;
+        let normal = WindowPlacement {
+            x: 1600,
+            y: 200,
+            width: 960,
+            height: 620,
+            maximized: true,
+        };
+        let mini = mini_window_placement(&display, &normal);
+        assert_eq!(mini.width, 585);
+        assert_eq!(mini.height, 930);
+        assert_eq!(mini.x, display.work_x + display.work_width as i32 - 585);
+        assert_eq!(mini.y, display.work_y + display.work_height as i32 - 930);
+        assert!(!mini.maximized);
+    }
+
+    #[test]
+    fn display_anchor_uses_the_work_area_and_supports_negative_coordinates() {
+        use window_position::{anchored_position, WindowAnchor};
+        let mut display = monitor(-1920, 1920);
+        display.work_x = -1880;
+        display.work_y = 45;
+        display.work_width = 1880;
+        display.work_height = 995;
+        let outer = PhysicalSize::new(976, 659);
+        assert_eq!(
+            anchored_position(&display, outer, WindowAnchor::BottomRight),
+            PhysicalPosition::new(-984, 373)
+        );
+        assert_eq!(
+            anchored_position(&display, outer, WindowAnchor::Center),
+            PhysicalPosition::new(-1428, 213)
+        );
+    }
+
+    #[test]
+    fn display_anchor_scales_the_margin_and_fits_an_oversized_window() {
+        use window_position::{anchored_client_size, anchored_position, WindowAnchor};
+        let mut display = monitor(1920, 1920);
+        display.scale_milli = 1500;
+        display.work_width = 1100;
+        display.work_height = 850;
+        let frame = PhysicalSize::new(24, 60);
+        let minimum = PhysicalSize::new(806, 600);
+        assert_eq!(
+            anchored_client_size(&display, PhysicalSize::new(1440, 930), frame, minimum),
+            Some(PhysicalSize::new(1076, 790))
+        );
+        assert_eq!(
+            anchored_position(&display, PhysicalSize::new(990, 700), WindowAnchor::TopLeft),
+            PhysicalPosition::new(1932, 12)
+        );
+        display.work_height = 650;
+        assert_eq!(
+            anchored_client_size(&display, minimum, frame, minimum),
+            None
+        );
     }
 
     #[test]

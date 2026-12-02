@@ -24,10 +24,26 @@ class ManualContract(unittest.TestCase):
             self.assertIn("https://ytec.cloudfree.jp/forge/contact/", links)
             official = "https://ytec.cloudfree.jp/forge/" + ("projects/koyomado/" if language == "ja" else "en/projects/koyomado/")
             self.assertIn(official, links)
+            pages_by_section = {}
             for index, page in enumerate(reader.pages[1:], 2):
-                self.assertIn(f"{index} / {len(reader.pages)}", page.extract_text())
+                content = page.extract_text()
+                self.assertIn(f"{index} / {len(reader.pages)}", content)
+                for section in ("LANGUAGE AND VIEWS", "QUICK TOOLS"):
+                    if section in content.splitlines():
+                        pages_by_section[section] = (page, content)
             version = json.loads((ROOT / "package.json").read_text(encoding="utf-8"))["version"]
             self.assertIn(version, reader.pages[0].extract_text())
+            localized_titles = {
+                "ja": ("表示言語・カレンダー表示を切り替える", "検索・ひな型・ミニ表示を使う"),
+                "en": ("Language, calendar views and window placement", "Search, templates and Mini view"),
+            }[language]
+            for section, title, screenshots in zip(
+                ("LANGUAGE AND VIEWS", "QUICK TOOLS"), localized_titles, (3, 4)
+            ):
+                self.assertIn(section, pages_by_section)
+                page, content = pages_by_section[section]
+                self.assertIn(title, " ".join(content.split()))
+                self.assertEqual(len(page.images), screenshots)
             recovery = reader.pages[-1]
             text = recovery.extract_text()
             self.assertIn("1.1.4", text)

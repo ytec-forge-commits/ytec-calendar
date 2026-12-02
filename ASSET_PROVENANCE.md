@@ -40,3 +40,10 @@ This record does not change existing licenses or grant general trademark rights.
 - `docs/manual-assets/startup-retry-wait-114.png` and `startup-retry-stopped-114.png` are cropped from the 2026-10-28 tutorial captures of the actual application UI in an isolated browser fixture. File operations were simulated; native file I/O and external network access were disabled. They are explanatory UI captures, not a Windows native integration test.
 - The fixture simulates an unavailable drive, then a restored connection. No actual calendar data or OAuth credentials were used. Only the error heading, Reload button and retry status are included; file path fields are excluded.
 - Existing Koyomado UI, logo and LINE Seed JP only. No new third-party art or rights changes. Source paths, crop rectangles and hashes are in the local manual-review record; final asset hashes are in `docs/asset-manifest.json`.
+
+## Bilingual Interface Screenshots (2026-12-02)
+
+- The current manual and Store draft use Japanese and English captures from the same development frontend. The calendar, save destinations and OAuth state were populated by an isolated browser fixture using synthetic data, with external requests disabled. Windows dialogs and live Google synchronization were not exercised for these captures.
+- Current manual artwork is in `docs/manual-assets/current/` alongside `calendar-en.png`, `calendar-week-en.png` and `language-settings-ja.png`. The current Store draft has five PNGs for each language, including the weekly view.
+- Displayed paths and schedules are examples. Captures do not include personal accounts or credentials. Google Cloud console references remain dated August 2026.
+- Screenshot hashes and sizes are recorded in `docs/asset-manifest.json`.

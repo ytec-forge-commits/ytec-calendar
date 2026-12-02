@@ -1,3 +1,4 @@
+import { displayMessage, locale, setLanguage, translate as t, useLanguage } from "./lib/localization";
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent as ReactDragEvent, type FormEvent, type MouseEvent as ReactMouseEvent } from "react";
 import {
   addDays,
@@ -6,6 +7,7 @@ import {
   duplicateEventToDate,
   endTimeOneHourAfter,
   eventsForDate,
+  fromDateKey,
   formatEventPeriod,
   formatEventTime,
   getHolidayMap,
@@ -20,9 +22,8 @@ import {
   recurrenceLabel,
   shiftMonth,
   toDateKey,
-  upcomingEvents,
 } from "./lib/calendar";
-import { getAutoStartState, loadAppData, saveAppData, sameDataLocation, setAutoStartState, setSidebarWindowMode, setWindowDisplayMode, syncGoogleCalendars } from "./lib/store";
+import { getAutoStartState, getNativeLanguage, isTauriRuntime, loadAppData, saveAppData, sameDataLocation, setAutoStartState, setCalendarMiniMode, setSidebarWindowMode, setWindowDisplayMode, syncGoogleCalendars } from "./lib/store";
 import { saveCustomNotificationSound, showMainWindowForNotification } from "./lib/store";
 import {
   BUILT_IN_NOTIFICATION_SOUNDS,
@@ -52,20 +53,30 @@ import {
   type EventStyle,
   type GoogleAccount,
   type ThemeId,
+  type WeekStart,
 } from "./types";
 import koyomadoLogo from "./assets/koyomado-logo.png";
 import { GoogleSettings } from "./GoogleSettings";
 import { sameData } from "./lib/dataSafety";
 import { StorageSettings } from "./StorageSettings";
 import { BackupSettings } from "./BackupSettings";
+import { WindowPositionSettings } from "./WindowPositionSettings";
+import { LanguageSettings } from "./LanguageSettings";
 import { ManualHelp } from "./ManualHelp";
 import { runDueBackup } from "./lib/store";
 import { createStartupLoader } from "./lib/startupLoader";
+import { groupUpcomingEvents, saveEventTemplate } from "./lib/eventTools";
+import { startOfWeek, weekClock, weekEventKey, weekTitle } from "./lib/week";
+import { WeekCalendar } from "./WeekCalendar";
+import { EventSearch } from "./EventSearch";
+import { EventTemplateControls } from "./EventTemplateControls";
 
 const WEEKDAYS = ["日", "月", "火", "水", "木", "金", "土"];
+const WEEK_START_KEY = "koyomado-week-start-v1";
 const EVENT_COLORS = ["#78a88f", "#83a9c2", "#b49ac7", "#d2a36f", "#d7867f", "#92a86c"];
 const CALENDAR_EVENT_DRAG_TYPE = "application/x-koyomado-event";
 const FIRED_NOTIFICATIONS_KEY = "koyomado-fired-notifications-v1";
+
 
 type CalendarContextMenu =
   | { kind: "event"; event: CalendarEvent; x: number; y: number }
@@ -94,16 +105,39 @@ function createDraft(date: string, event?: CalendarEvent, defaultSyncTargets: st
 }
 
 function App() {
+  const language = useLanguage();
+  useEffect(() => {
+    let active = true;
+    void getNativeLanguage().then((saved) => {
+      if (active && saved) setLanguage(saved);
+    }).catch(() => { /* The local preference is available when native settings are inaccessible. */ });
+    return () => { active = false; };
+  }, []);
   const [today, setToday] = useState(() => new Date());
   const todayKey = toDateKey(today);
   const [data, setData] = useState<AppData | null>(null);
   const [displayMonth, setDisplayMonth] = useState(() => new Date(today.getFullYear(), today.getMonth(), 1));
+  const [calendarView, setCalendarView] = useState<"month" | "week">("month");
   const [selectedDate, setSelectedDate] = useState(todayKey);
   const [editing, setEditing] = useState<CalendarEvent | "new" | null>(null);
   const [copiedContent, setCopiedContent] = useState<EventContent | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [weekStart, setWeekStart] = useState<WeekStart>(() => {
+    try {
+      return localStorage.getItem(WEEK_START_KEY) === "monday" ? "monday" : "sunday";
+    } catch {
+      return "sunday";
+    }
+  });
+  const [compactActionsOpen, setCompactActionsOpen] = useState(false);
+  const topActionsRef = useRef<HTMLDivElement>(null);
+  const compactActionsButtonRef = useRef<HTMLButtonElement>(null);
+  const [miniMode, setMiniMode] = useState(false);
+  const [miniBusy, setMiniBusy] = useState(false);
   const [contextMenu, setContextMenu] = useState<CalendarContextMenu | null>(null);
-  const [agendaDate, setAgendaDate] = useState<string | null>(null);
+  const [agenda, setAgenda] = useState<{ date: string; overflow?: { keys: Set<string>; time: string; trigger: HTMLButtonElement } } | null>(null);
+  const agendaDate = agenda?.date;
   const [dragState, setDragState] = useState<CalendarDragState | null>(null);
   const [toast, setToast] = useState("");
   const [loadError, setLoadError] = useState("");
@@ -125,7 +159,7 @@ function App() {
   useEffect(() => {
     const loader = createStartupLoader(loadAppData, {
       onLoading: () => setStartupLoading(true),
-      onError: (error, remaining) => { setLoadError(String(error)); setStartupRetries(remaining); setStartupLoading(false); },
+      onError: (error, remaining) => { setLoadError(displayMessage(error)); setStartupRetries(remaining); setStartupLoading(false); },
       onSuccess: (loaded) => { setData(loaded); setLoadError(""); setStartupLoading(false); },
     });
     startupLoaderRef.current = loader;
@@ -141,7 +175,7 @@ function App() {
       if (running || storageBusyRef.current || syncBusyRef.current || saveBusyRef.current) return;
       running = true;
       try { await runDueBackup(); }
-      catch { if (!disposed) setToast("自動バックアップを完了できませんでした。設定のZIPバックアップ欄で保存先とエラーを確認してください。"); }
+      catch { if (!disposed) setToast(t("自動バックアップを完了できませんでした。設定のZIPバックアップ欄で保存先とエラーを確認してください。")); }
       finally { running = false; }
     };
     void check();
@@ -154,8 +188,21 @@ function App() {
   }, [data]);
 
   useEffect(() => {
-    interactionActiveRef.current = Boolean(editing || settingsOpen || contextMenu || agendaDate || dragState);
-  }, [agendaDate, contextMenu, dragState, editing, settingsOpen]);
+    interactionActiveRef.current = Boolean(editing || settingsOpen || contextMenu || agendaDate || dragState || searchOpen);
+  }, [agendaDate, contextMenu, dragState, editing, searchOpen, settingsOpen]);
+
+  const shortcutsAvailable = Boolean(data && !editing && !settingsOpen && !agendaDate && !notificationQueue.length && !contextMenu && !dragState);
+  useEffect(() => {
+    if (!shortcutsAvailable) return;
+    const openSearch = (event: KeyboardEvent) => {
+      if (event.ctrlKey && !event.altKey && !event.shiftKey && !event.isComposing && event.key.toLowerCase() === "f") {
+        event.preventDefault();
+        setSearchOpen(true);
+      }
+    };
+    window.addEventListener("keydown", openSearch);
+    return () => window.removeEventListener("keydown", openSearch);
+  }, [shortcutsAvailable]);
 
   useEffect(() => {
     let disposed = false;
@@ -174,11 +221,11 @@ function App() {
           dataRef.current = latest;
           setData(latest);
           setSaveError("");
-          setToast(locationChanged ? "ほかの画面で変更された予定データの保存先を読み込みました" : "ほかの画面で変更された予定・設定を読み込みました");
+          setToast(locationChanged ? t("ほかの画面で変更された予定データの保存先を読み込みました") : t("ほかの画面で変更された予定・設定を読み込みました"));
         }
       } catch {
         // Do not replace the displayed data with defaults on an unreadable file.
-        if (!disposed) setSaveError("保存データの更新を確認できません。現在の表示と編集中の入力を保持しています。保存先や同期状態を確認してください。");
+        if (!disposed) setSaveError(t("保存データの更新を確認できません。現在の表示と編集中の入力を保持しています。保存先や同期状態を確認してください。"));
       } finally { refreshing = false; }
     };
     const interval = window.setInterval(() => void refresh(), 2000);
@@ -198,15 +245,15 @@ function App() {
   const runGoogleSync = useCallback(async (announce = false, allowActiveSettings = false) => {
     const current = dataRef.current;
     if (!current?.settings.google.enabled || !current.settings.google.client || !current.settings.google.accounts.some((account) => account.syncEnabled)) {
-      if (announce) setToast("同期するGoogleアカウントがありません");
+      if (announce) setToast(t("同期するGoogleアカウントがありません"));
       return false;
     }
     if (syncBusyRef.current || saveBusyRef.current || storageBusyRef.current) {
-      if (announce) setToast("Googleカレンダーと同期中です");
+      if (announce) setToast(t("Googleカレンダーと同期中です"));
       return false;
     }
     if (interactionActiveRef.current && !(allowActiveSettings && settingsOpen)) {
-      if (announce) setToast("予定の編集を閉じてから同期してください");
+      if (announce) setToast(t("予定の編集を閉じてから同期してください"));
       return false;
     }
 
@@ -218,15 +265,15 @@ function App() {
       setData(result.data);
       const changed = result.summary.pulled + result.summary.pushed + result.summary.deleted;
       if (result.summary.conflicts > 0) {
-        setToast(`同期しました。${result.summary.conflicts}件の競合を2件に分けて残しました`);
+        setToast(t("同期しました。{0}件の競合を2件に分けて残しました", [result.summary.conflicts]));
       } else if (result.summary.warnings.length > 0) {
-        setToast(`同期に注意事項があります: ${result.summary.warnings[0]}`);
+        setToast(t("同期に注意事項があります: {0}", [displayMessage(result.summary.warnings[0])]));
       } else if (announce) {
-        setToast(changed > 0 ? `Googleカレンダーと同期しました（変更 ${changed}件）` : "Googleカレンダーは最新です");
+        setToast(changed > 0 ? t("Googleカレンダーと同期しました（変更 {0}件）", [changed]) : t("Googleカレンダーは最新です"));
       }
       return true;
     } catch (error) {
-      setToast(`Googleカレンダーと同期できませんでした: ${String(error)}`);
+      setToast(t("Googleカレンダーと同期できませんでした: {0}", [displayMessage(error)]));
       return false;
     } finally {
       syncBusyRef.current = false;
@@ -274,17 +321,17 @@ function App() {
 
   const sidebarCollapsed = data?.settings.sidebarCollapsed;
   useEffect(() => {
-    if (sidebarCollapsed === undefined) return;
+    if (sidebarCollapsed === undefined || miniMode) return;
     void setSidebarWindowMode(sidebarCollapsed).catch((error: unknown) => {
-      setToast(`ウィンドウ幅を調整できませんでした: ${String(error)}`);
+      setToast(t("ウィンドウ幅を調整できませんでした: {0}", [displayMessage(error)]));
     });
-  }, [sidebarCollapsed]);
+  }, [miniMode, sidebarCollapsed]);
 
   const windowDisplayMode = data?.settings.windowDisplayMode;
   useEffect(() => {
     if (!windowDisplayMode) return;
     void setWindowDisplayMode(windowDisplayMode).catch((error: unknown) => {
-      setToast(`表示先を変更できませんでした: ${String(error)}`);
+      setToast(t("表示先を変更できませんでした: {0}", [displayMessage(error)]));
     });
   }, [windowDisplayMode]);
 
@@ -338,7 +385,7 @@ function App() {
         return [...current, ...due.filter((notification) => !existing.has(notification.key))];
       });
       void showMainWindowForNotification().catch((error: unknown) => {
-        setToast(`通知画面を表示できませんでした: ${String(error)}`);
+        setToast(t("通知画面を表示できませんでした: {0}", [displayMessage(error)]));
       });
     };
     checkNotifications();
@@ -369,7 +416,7 @@ function App() {
           }
         }, data.settings.notifications.soundDurationSeconds * 1_000);
       }
-    }).catch((error: unknown) => setToast(`通知音を再生できませんでした: ${String(error)}`));
+    }).catch((error: unknown) => setToast(t("通知音を再生できませんでした: {0}", [displayMessage(error)])));
     return () => {
       disposed = true;
       cancelAutoStop?.();
@@ -400,9 +447,30 @@ function App() {
     };
   }, [contextMenu]);
 
+  useEffect(() => {
+    if (!compactActionsOpen) return;
+    const close = () => setCompactActionsOpen(false);
+    const onPointerDown = (event: PointerEvent) => {
+      if (event.target instanceof Node && !topActionsRef.current?.contains(event.target)) close();
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      close();
+      compactActionsButtonRef.current?.focus();
+    };
+    window.addEventListener("pointerdown", onPointerDown);
+    window.addEventListener("keydown", onKeyDown);
+    window.addEventListener("resize", close);
+    return () => {
+      window.removeEventListener("pointerdown", onPointerDown);
+      window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("resize", close);
+    };
+  }, [compactActionsOpen]);
+
   const persist = useCallback(async (next: AppData, message?: string) => {
     if (syncBusyRef.current || saveBusyRef.current || storageBusyRef.current || !data) {
-      setToast("Googleカレンダーとの同期完了後にもう一度お試しください");
+      setToast(t("Googleカレンダーとの同期完了後にもう一度お試しください"));
       return false;
     }
     saveBusyRef.current = true;
@@ -414,24 +482,59 @@ function App() {
       if (message) setToast(message);
       return true;
     } catch (error) {
-      const notice = `保存できませんでした: ${String(error)}`;
+      const notice = t("保存できませんでした: {0}", [displayMessage(error)]);
       setToast(notice);
       setSaveError(notice);
       return false;
     } finally { saveBusyRef.current = false; }
   }, [data]);
 
-  const monthCells = useMemo(() => getMonthCells(displayMonth, today), [displayMonth, today]);
+  const monthCells = useMemo(() => getMonthCells(displayMonth, today, weekStart), [displayMonth, today, weekStart]);
   const holidayMap = useMemo(
-    () => getHolidayMap(monthCells[0].date, monthCells[monthCells.length - 1].date),
-    [monthCells],
+    () => getHolidayMap(monthCells[0].date, monthCells[monthCells.length - 1].date, language),
+    [monthCells, language],
   );
   const todayEvents = useMemo(() => (data ? eventsForDate(data.events, todayKey) : []), [data, todayKey]);
-  const upcoming = useMemo(() => (data ? upcomingEvents(data.events, today, 7) : []), [data, today]);
+  const upcoming = useMemo(() => (data ? groupUpcomingEvents(data.events, today) : []), [data, today]);
+  const upcomingCount = upcoming.reduce((total, day) => total + day.events.length, 0);
+  const tomorrowKey = addDays(todayKey, 1);
+  const weekly = calendarView === "week";
+  const calendarTitle = weekly ? weekTitle(selectedDate, weekStart) : monthTitle(displayMonth);
+  const shortCalendarTitle = weekly
+    ? startOfWeek(selectedDate, weekStart).slice(5).replace("-", "/")
+    : language === "en" ? new Intl.DateTimeFormat("en-US", { month: "short" }).format(displayMonth) : t("{0}月", [displayMonth.getMonth() + 1]);
+  const calendarWeekdays = weekStart === "monday" ? [...WEEKDAYS.slice(1), WEEKDAYS[0]] : WEEKDAYS;
+  const upcomingDateFormat = new Intl.DateTimeFormat(locale(), { month: "numeric", day: "numeric", weekday: "short" });
+  const returnViewLabel = weekly ? t("週間表示") : t("月間表示");
+
+  const changeWeekStart = (next: WeekStart): boolean => {
+    try {
+      localStorage.setItem(WEEK_START_KEY, next);
+      setWeekStart(next);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+
+  const changeMiniMode = async (enabled: boolean) => {
+    if (miniBusy) return false;
+    setMiniBusy(true);
+    try {
+      await setCalendarMiniMode(enabled, sidebarCollapsed ?? false);
+      setMiniMode(enabled);
+      return true;
+    } catch (error) {
+      setToast(t("表示を切り替えられませんでした: {0}", [displayMessage(error)]));
+      return false;
+    } finally {
+      setMiniBusy(false);
+    }
+  };
 
   const openNewEvent = (date = selectedDate) => {
     if (syncBusyRef.current) {
-      setToast("Googleカレンダーとの同期完了後に予定を追加できます");
+      setToast(t("Googleカレンダーとの同期完了後に予定を追加できます"));
       return;
     }
     setSelectedDate(date);
@@ -439,14 +542,29 @@ function App() {
     setEditing("new");
   };
 
-  const openEventEditor = (event: CalendarEvent) => {
+  const openEventEditor = (event: CalendarEvent, date = event.date) => {
     if (syncBusyRef.current) {
-      setToast("Googleカレンダーとの同期完了後に予定を編集できます");
+      setToast(t("Googleカレンダーとの同期完了後に予定を編集できます"));
       return;
     }
-    setSelectedDate(event.date);
+    setSelectedDate(date);
     setSaveError("");
     setEditing(event);
+  };
+
+  const openSearchResult = async (event: CalendarEvent) => {
+    if (syncBusyRef.current) {
+      setSearchOpen(false);
+      setToast(t("Googleカレンダーとの同期完了後に予定を開けます"));
+      return;
+    }
+    if (miniMode && !await changeMiniMode(false)) {
+      setSearchOpen(false);
+      return;
+    }
+    setSearchOpen(false);
+    showCalendarDate(event.date);
+    openEventEditor(event);
   };
 
   const saveEvent = async (event: CalendarEvent, scope: RecurrenceEditScope = "series") => {
@@ -520,19 +638,22 @@ function App() {
     }
 
     const next = { ...data, events: nextEvents };
-    const saved = await persist(next, exists ? "予定を更新しました" : "予定を追加しました");
+    const saved = await persist(next, exists ? t("予定を更新しました") : t("予定を追加しました"));
     if (!saved) return;
-    setSelectedDate(event.date);
-    setDisplayMonth(new Date(Number(event.date.slice(0, 4)), Number(event.date.slice(5, 7)) - 1, 1));
+    const sameStart = editing && editing !== "new" && editing.date === event.date;
+    const keepDay = weekly && sameStart && event.date <= selectedDate && selectedDate <= event.endDate;
+    showCalendarDate(keepDay ? selectedDate : event.date);
     setEditing(null);
     window.setTimeout(() => void runGoogleSync(false), 80);
   };
 
   const deleteEvent = async (event: CalendarEvent, scope: RecurrenceEditScope = "series") => {
     const deleteRange = event.occurrence || event.recurrenceException
-      ? (scope === "occurrence" ? "この回だけ" : "シリーズごと")
+      ? (scope === "occurrence" ? t("この回だけ") : t("シリーズごと"))
       : "";
-    if (!data || !window.confirm(`「${event.title}」を${deleteRange}削除しますか？\n削除した予定はデータ内に保管されます。`)) return;
+    if (!data || !window.confirm(deleteRange
+      ? t("「{0}」を{1}削除しますか？\n削除した予定はデータ内に保管されます。", [event.title, deleteRange])
+      : t("「{0}」を削除しますか？\n削除した予定はデータ内に保管されます。", [event.title]))) return;
     const now = new Date().toISOString();
     const occurrence = event.occurrence ?? (event.recurrenceException
       ? { masterId: event.recurrenceException.masterId, originalDate: event.recurrenceException.originalDate }
@@ -576,7 +697,7 @@ function App() {
       events,
       deletedEvents: [...data.deletedEvents, { ...deletedEvent, deletedAt: now }],
     };
-    const saved = await persist(next, "予定を削除しました");
+    const saved = await persist(next, t("予定を削除しました"));
     if (!saved) return;
     setEditing(null);
     window.setTimeout(() => void runGoogleSync(false), 80);
@@ -586,7 +707,17 @@ function App() {
     setCopiedContent(copyEventContent(event));
     setEditing(null);
     setContextMenu(null);
-    setToast(`「${event.title.trim()}」の内容をコピーしました`);
+    setToast(t("「{0}」の内容をコピーしました", [event.title.trim()]));
+  };
+
+  const saveTemplateFromMenu = (event: CalendarEvent) => {
+    setContextMenu(null);
+    try {
+      saveEventTemplate(event);
+      setToast(t("ひな型をこの端末に保存しました。"));
+    } catch {
+      setToast(t("ひな型を保存できませんでした。予定データは保持しています。"));
+    }
   };
 
   const pasteCopiedEvent = async (date: string) => {
@@ -607,6 +738,25 @@ function App() {
     setDisplayMonth(current.displayMonth);
     setSelectedDate(current.dateKey);
     setContextMenu(null);
+  };
+
+  const showCalendarDate = (date: string) => {
+    const day = fromDateKey(date);
+    setSelectedDate(date);
+    setDisplayMonth(new Date(day.getFullYear(), day.getMonth(), 1));
+  };
+
+  const navigateCalendar = (direction: number) => {
+    if (weekly) showCalendarDate(addDays(selectedDate, direction * 7));
+    else setDisplayMonth(shiftMonth(displayMonth, direction));
+  };
+
+  const changeCalendarView = (view: "month" | "week") => {
+    if (view === calendarView) return;
+    const visible = toDateKey(displayMonth);
+    if (view === "week" && !selectedDate.startsWith(visible.slice(0, 7))) setSelectedDate(visible);
+    if (view === "month") showCalendarDate(selectedDate);
+    setCalendarView(view);
   };
 
   const startEventDrag = (dragEvent: ReactDragEvent<HTMLButtonElement>, event: CalendarEvent) => {
@@ -659,11 +809,11 @@ function App() {
       ? dragState.event
       : data.events.find((event) => event.id === eventId);
     if (!source) {
-      setToast("移動する予定を確認できませんでした");
+      setToast(t("移動する予定を確認できませんでした"));
       return;
     }
     if (source.date === targetDate) {
-      setToast("別の日へドロップしてください");
+      setToast(t("別の日へドロップしてください"));
       return;
     }
 
@@ -694,7 +844,7 @@ function App() {
       } else {
         const master = data.events.find((event) => event.id === occurrence.masterId);
         if (!master) {
-          setToast("繰り返し予定の元データを確認できませんでした");
+          setToast(t("繰り返し予定の元データを確認できませんでした"));
           return;
         }
         const exception: CalendarEvent = {
@@ -721,7 +871,7 @@ function App() {
     } else {
       next = { ...data, events: data.events.map((event) => event.id === source.id ? moveEventToDate(event, targetDate, now) : event) };
     }
-    const saved = await persist(next, `「${source.title}」を${targetLabel}へ${copy ? "コピー" : "移動"}しました`);
+    const saved = await persist(next, t(copy ? "「{0}」を{1}へコピーしました" : "「{0}」を{1}へ移動しました", [source.title, targetLabel]));
     if (saved) {
       setSelectedDate(targetDate);
       window.setTimeout(() => void runGoogleSync(false), 80);
@@ -736,7 +886,7 @@ function App() {
     mouseEvent.stopPropagation();
     const menuWidth = 224;
     const menuHeight = target.kind === "event"
-      ? (target.event.occurrence || target.event.recurrenceException ? 220 : 165)
+      ? (target.event.occurrence || target.event.recurrenceException ? 235 : 195)
       : 142;
     setContextMenu({
       ...target,
@@ -749,7 +899,7 @@ function App() {
     setSelectedDate(date);
     setContextMenu(null);
     if (events.length > 0) {
-      setAgendaDate(date);
+      setAgenda({ date });
     } else {
       openNewEvent(date);
     }
@@ -783,7 +933,7 @@ function App() {
       events: data.events.map(removeDisconnectedLinks),
       deletedEvents: data.deletedEvents.map((event) => ({ ...removeDisconnectedLinks(event), deletedAt: event.deletedAt })),
       settings: normalizedSettings,
-    }, "設定を保存しました");
+    }, t("設定を保存しました"));
   };
 
   const handleStorageBusy = (busy: boolean) => { storageBusyRef.current = busy; startupLoaderRef.current?.setPaused(busy); setStorageBusy(busy); };
@@ -791,18 +941,19 @@ function App() {
     startupLoaderRef.current?.dispose();
     dataRef.current = next;
     setData(next); setLoadError(""); setSaveError(""); setSettingsOpen(false); setUiScalePreview(null);
-    setToast("予定データの保存先を切り替えました。元のデータは残しています");
+    setToast(t("予定データの保存先を切り替えました。元のデータは残しています"));
   };
 
   if (loadError) {
     return (
       <main className="fatal-state">
         <p className="eyebrow">koyomado</p>
-        <h1>カレンダーを開けませんでした</h1>
-        <p role="alert">{loadError}</p>
-        <p>保存先の接続・同期状態と読み書き権限を確認するか、下で別の既存データを選択してください。</p>
-        <button type="button" className="primary-button" disabled={startupLoading || storageBusy} onClick={() => startupLoaderRef.current?.retry()}>再読み込み</button>
-        <p role="status">{startupLoading ? "読み込みを確認しています…" : storageBusy ? "保存先の操作が終わるまで自動再読み込みを待機しています。" : startupRetries > 0 ? `10秒後に自動で再読み込みします（残り${startupRetries}回）。` : "自動再読み込みを終了しました。接続を確認して再読み込みしてください。"}</p>
+        <h1>{t("カレンダーを開けませんでした")}</h1>
+        <p role="alert">{displayMessage(loadError)}</p>
+        <LanguageSettings />
+        <p>{t("保存先の接続・同期状態と読み書き権限を確認するか、下で別の既存データを選択してください。")}</p>
+        <button type="button" className="primary-button" disabled={startupLoading || storageBusy} onClick={() => startupLoaderRef.current?.retry()}>{t("再読み込み")}</button>
+        <p role="status">{startupLoading ? t("読み込みを確認しています…") : storageBusy ? t("保存先の操作が終わるまで自動再読み込みを待機しています。") : startupRetries > 0 ? t("10秒後に自動で再読み込みします（残り{0}回）。", [startupRetries]) : t("自動再読み込みを終了しました。接続を確認して再読み込みしてください。")}</p>
         <fieldset className="startup-recovery-options" disabled={startupLoading}>
           <StorageSettings onChanged={handleStorageChanged} onBusyChange={handleStorageBusy} />
           <BackupSettings onChanged={handleStorageChanged} onBusyChange={handleStorageBusy} />
@@ -815,13 +966,13 @@ function App() {
     return (
       <main className="loading-state" aria-live="polite">
         <span className="loading-orb" />
-        <p>カレンダーを整えています…</p>
+        <p>{t("カレンダーを整えています…")}</p>
       </main>
     );
   }
 
   return (
-    <div className="app-shell">
+    <div className={miniMode ? "app-shell mini-mode" : "app-shell"}>
       <header className="topbar">
         <div className="brand-block">
           <img className="brand-mark" src={koyomadoLogo} alt="" aria-hidden="true" />
@@ -830,97 +981,144 @@ function App() {
           </div>
         </div>
 
-        <nav className="month-nav" aria-label="月の移動">
-          <button className="icon-button" onClick={() => setDisplayMonth(shiftMonth(displayMonth, -1))} aria-label="前の月">‹</button>
-          <button className="today-button" onClick={goToToday}>今日</button>
-          <button className="icon-button" onClick={() => setDisplayMonth(shiftMonth(displayMonth, 1))} aria-label="次の月">›</button>
-          <h2>{monthTitle(displayMonth)}</h2>
-        </nav>
+        {!miniMode && <nav className="month-nav" aria-label={weekly ? t("週の移動") : t("月の移動")}>
+          <button className="icon-button" onClick={() => navigateCalendar(-1)} aria-label={weekly ? t("前の週") : t("前の月")}>‹</button>
+          <button className="today-button" onClick={goToToday}>{t("今日")}</button>
+          <button className="icon-button" onClick={() => navigateCalendar(1)} aria-label={weekly ? t("次の週") : t("次の月")}>›</button>
+          <h2 className={weekly ? "week-period" : undefined} aria-label={calendarTitle} title={calendarTitle}>
+            <span className="calendar-title-full">{calendarTitle}</span>
+            {weekly && <span className="calendar-title-range" aria-hidden="true">{weekTitle(selectedDate, weekStart, true)}</span>}
+            <span className="calendar-title-short" aria-hidden="true">{shortCalendarTitle}</span>
+          </h2>
+          <div className="calendar-view-switch" role="group" aria-label={t("カレンダーの表示")}>
+            <button onClick={() => changeCalendarView("month")} aria-pressed={!weekly}>{t("月間")}</button>
+            <button onClick={() => changeCalendarView("week")} aria-pressed={weekly}>{t("週間")}</button>
+          </div>
+        </nav>}
 
-        <div className="top-actions">
-          {googleSyncKey && (
-            <button className="secondary-button sync-button" onClick={() => void runGoogleSync(true)} disabled={syncBusy} aria-label="Googleカレンダーと同期" title="Googleカレンダーと同期">
-              <span className={syncBusy ? "sync-icon spinning" : "sync-icon"} aria-hidden="true">↻</span><span className="action-label">同期</span>
+        <div className="top-actions" ref={topActionsRef}>
+          <button className="secondary-button search-toggle-button" onClick={() => setSearchOpen(true)} aria-label={t("予定を検索")} aria-keyshortcuts="Control+F" title={t("予定を検索（Ctrl+F）")}>
+            <span className="search-icon" aria-hidden="true" />
+          </button>
+          {!miniMode && <button className="secondary-button compact-actions-toggle" ref={compactActionsButtonRef}
+            onClick={() => setCompactActionsOpen((open) => !open)} aria-label={t("その他の操作")} title={t("その他の操作")}
+            aria-controls="secondary-calendar-actions" aria-expanded={compactActionsOpen}>
+            <span aria-hidden="true">⋯</span>
+          </button>}
+          <div id="secondary-calendar-actions" className="top-actions-secondary" data-open={compactActionsOpen || undefined}
+            onClick={() => setCompactActionsOpen(false)}>
+            {!miniMode && googleSyncKey && (
+              <button className="secondary-button sync-button" onClick={() => void runGoogleSync(true)} disabled={syncBusy} aria-label={t("Googleカレンダーと同期")} title={t("Googleカレンダーと同期")}>
+                <span className={syncBusy ? "sync-icon spinning" : "sync-icon"} aria-hidden="true">↻</span><span className="action-label">{t("同期")}</span>
+              </button>
+            )}
+            <button className="secondary-button mini-toggle-button" onClick={() => void changeMiniMode(!miniMode)} disabled={miniBusy}
+              aria-label={miniMode ? t("{0}に戻る", [returnViewLabel]) : t("ミニ表示")} title={miniMode ? t("{0}に戻る", [returnViewLabel]) : t("今日とこれから7日間をミニ表示")}>
+              {miniMode ? returnViewLabel : t("ミニ")}
             </button>
-          )}
-          <button
-            className="secondary-button sidebar-toggle-button"
-            onClick={() => void updateSettings({ ...data.settings, sidebarCollapsed: !data.settings.sidebarCollapsed })}
-            aria-label={data.settings.sidebarCollapsed ? "サイドバーを開く" : "サイドバーを折りたたむ"}
-            title={data.settings.sidebarCollapsed ? "サイドバーを開く" : "サイドバーを折りたたむ"}
-          >
-            <span aria-hidden="true">{data.settings.sidebarCollapsed ? "▥" : "▤"}</span>
-          </button>
-          <button className="secondary-button settings-button" onClick={() => {
-            if (syncBusyRef.current) return setToast("Googleカレンダーとの同期完了後に設定を開けます");
-            setSettingsOpen(true);
-          }} aria-label="表示と起動の設定">
-            <span aria-hidden="true">⚙</span><span className="action-label">設定</span>
-          </button>
-          <button className="primary-button" onClick={() => openNewEvent()} aria-label="予定を追加">
-            <span aria-hidden="true">＋</span><span className="action-label">予定を追加</span>
-          </button>
+            {!miniMode && <button className="secondary-button sidebar-toggle-button"
+              onClick={() => void updateSettings({ ...data.settings, sidebarCollapsed: !data.settings.sidebarCollapsed })}
+              aria-label={data.settings.sidebarCollapsed ? t("サイドバーを開く") : t("サイドバーを折りたたむ")}
+              title={data.settings.sidebarCollapsed ? t("サイドバーを開く") : t("サイドバーを折りたたむ")}>
+              <span aria-hidden="true">{data.settings.sidebarCollapsed ? "▥" : "▤"}</span>
+              <span className="action-label">{data.settings.sidebarCollapsed ? t("サイドバーを開く") : t("サイドバーを折りたたむ")}</span>
+            </button>}
+            {!miniMode && <button className="secondary-button settings-button" onClick={() => {
+              if (syncBusyRef.current) return setToast(t("Googleカレンダーとの同期完了後に設定を開けます"));
+              setSettingsOpen(true);
+            }} aria-label={t("表示と起動の設定")} title={t("設定")}>
+              <span aria-hidden="true">⚙</span><span className="action-label">{t("設定")}</span>
+            </button>}
+          </div>
+          {!miniMode && <button className="primary-button" onClick={() => openNewEvent()} aria-label={t("予定を追加")}>
+            <span aria-hidden="true">＋</span><span className="action-label">{t("予定を追加")}</span>
+          </button>}
         </div>
       </header>
 
-      <main className={data.settings.sidebarCollapsed ? "workspace sidebar-collapsed" : "workspace"}>
+      <main className={!miniMode && data.settings.sidebarCollapsed ? "workspace sidebar-collapsed" : "workspace"}>
         <aside className="sidebar">
           <section className="today-card">
             <p className="section-kicker">TODAY</p>
             <div className="today-heading">
               <span className="today-number">{today.getDate()}</span>
               <div>
-                <h2>{longDateLabel(today).replace(`${today.getDate()}日`, "・")}</h2>
-                <p>{todayEvents.length ? `${todayEvents.length}件の予定` : "ゆとりのある一日です"}</p>
+                <h2>{language === "en"
+                  ? `${today.toLocaleDateString("en-US", { month: "short" })} · ${today.toLocaleDateString("en-US", { weekday: "long" })}`
+                  : longDateLabel(today).replace(t("{0}日", [today.getDate()]), "・")}</h2>
+                <p>{!todayEvents.length ? t("ゆとりのある一日です") : todayEvents.length === 1 ? t("1件の予定") : t("{0}件の予定", [todayEvents.length])}</p>
               </div>
             </div>
-            <button className="sidebar-add" onClick={() => openNewEvent(todayKey)}>今日の予定を追加 <span>＋</span></button>
+            <button className="sidebar-add" onClick={() => openNewEvent(todayKey)}>{t("今日の予定を追加 ")}<span>＋</span></button>
           </section>
 
           <section className="upcoming-section">
             <div className="section-title-row">
-              <h2>これから7日間</h2>
-              <span>{upcoming.length}件</span>
+              <h2>{t("これから7日間")}</h2>
+              <span>{language === "en" ? upcomingCount : `${upcomingCount}件`}</span>
             </div>
             {upcoming.length === 0 ? (
-              <div className="empty-upcoming"><span aria-hidden="true">○</span><p>直近の予定はありません</p></div>
+              <div className="empty-upcoming"><span aria-hidden="true">○</span><p>{t("直近の予定はありません")}</p></div>
             ) : (
               <div className="upcoming-list">
-                {upcoming.map((event) => (
-                  <button key={`${event.id}:${event.occurrence?.originalDate ?? event.date}`} className="upcoming-item" onClick={() => openEventEditor(event)}>
-                    <span className="upcoming-dot" style={{ background: event.style.color }} />
-                    <span className="upcoming-date">{Number(event.date.slice(5, 7))}/{Number(event.date.slice(8, 10))}</span>
-                    <span className="upcoming-info"><strong>{event.title}</strong><small>{isRecurringEvent(event) ? `${recurrenceLabel(event.recurrence)}・${formatEventPeriod(event)}` : formatEventPeriod(event)}</small></span>
-                  </button>
+                {upcoming.map(({ date, events }) => (
+                  <section key={date} className="upcoming-day" aria-labelledby={`upcoming-${date}`}>
+                    <h3 id={`upcoming-${date}`} className="upcoming-date">
+                      {date === todayKey ? t("今日 ") : date === tomorrowKey ? t("明日 ") : ""}{upcomingDateFormat.format(fromDateKey(date))}
+                    </h3>
+                    {events.map((event) => (
+                      <button key={`${event.id}:${event.occurrence?.originalDate ?? event.date}`} className="upcoming-item" onClick={() => openEventEditor(event, date)}
+                        onContextMenu={(mouse) => openContextMenu(mouse, { kind: "event", event })}>
+                        <span className="upcoming-dot" style={{ background: event.style.color }} aria-hidden="true" />
+                        <span className="upcoming-info"><strong title={event.title}>{event.title}</strong><small>{isRecurringEvent(event) ? `${recurrenceLabel(event.recurrence)}・${formatEventPeriod(event)}` : formatEventPeriod(event)}</small></span>
+                      </button>
+                    ))}
+                  </section>
                 ))}
               </div>
             )}
           </section>
 
-          <section className="theme-shortcut">
+          {!miniMode && <section className="theme-shortcut">
             <div>
               <p className="section-kicker">BACKGROUND</p>
-              <h2>{THEMES.find((theme) => theme.id === data.settings.theme)?.name}</h2>
+              <h2>{t(THEMES.find((theme) => theme.id === data.settings.theme)?.name ?? "")}</h2>
             </div>
-            <div className="mini-swatches" role="group" aria-label="背景テーマを選択">
+            <div className="mini-swatches" role="group" aria-label={t("背景テーマを選択")}>
               {THEMES.map((theme) => (
                 <button
                   key={theme.id}
                   className={theme.id === data.settings.theme ? "mini-swatch active" : "mini-swatch"}
                   style={{ background: theme.colors[2] }}
                   onClick={() => updateSettings({ ...data.settings, theme: theme.id })}
-                  aria-label={`${theme.name}に変更`}
-                  title={theme.name}
+                  aria-label={t("{0}に変更", [t(theme.name)])}
+                  title={t(theme.name)}
                 />
               ))}
             </div>
-          </section>
+          </section>}
         </aside>
 
-        <section className="calendar-panel" aria-label={`${monthTitle(displayMonth)}のカレンダー`}>
-          <p id="calendar-drag-help" className="sr-only">予定を別の日へドラッグすると移動します。Ctrlキーを押しながらドラッグするとコピーします。</p>
+        {!miniMode && weekly && (
+          <WeekCalendar title={calendarTitle} today={todayKey} selectedDate={selectedDate} weekStart={weekStart} events={data.events}
+            onDay={selectDate}
+            onOverflow={(date, group, trigger) => {
+              setSelectedDate(date);
+              setContextMenu(null);
+              setAgenda({
+                date,
+                overflow: { keys: new Set(group.events.map(weekEventKey)), time: `${weekClock(group.start)}〜${weekClock(group.end)}`, trigger },
+              });
+            }}
+            onDayMenu={(mouse, date) => openContextMenu(mouse, { kind: "day", date })}
+            onEvent={openEventEditor}
+            onEventMenu={(mouse, event) => openContextMenu(mouse, { kind: "event", event })}
+          />
+        )}
+        {!miniMode && !weekly && <section className="calendar-panel" aria-label={t("{0}のカレンダー", [monthTitle(displayMonth)])}>
+          <p id="calendar-drag-help" className="sr-only">{t("予定を別の日へドラッグすると移動します。Ctrlキーを押しながらドラッグするとコピーします。")}</p>
           <div className="weekday-row">
-            {WEEKDAYS.map((day, index) => <div key={day} className={index === 0 ? "sunday" : index === 6 ? "saturday" : ""}>{day}</div>)}
+            {calendarWeekdays.map((day) => <div key={day} className={day === WEEKDAYS[0] ? "sunday" : day === WEEKDAYS[6] ? "saturday" : ""}>{t(day)}</div>)}
           </div>
           <div className="month-grid">
             {monthCells.map((cell) => {
@@ -935,7 +1133,7 @@ function App() {
                 <div
                   key={cell.dateKey}
                   className={`day-cell${cell.isCurrentMonth ? "" : " outside"}${cell.isToday ? " today" : ""}${selected ? " selected" : ""}${dayType}${isDropTarget ? ` drop-target ${dragState.copy ? "drop-copy-target" : "drop-move-target"}` : ""}`}
-                  data-drop-label={isDropTarget ? (dragState.copy ? "コピー" : "移動") : undefined}
+                  data-drop-label={isDropTarget ? (dragState.copy ? t("コピー") : t("移動")) : undefined}
                   onClick={() => selectDate(cell.dateKey, events)}
                   onContextMenu={(mouseEvent) => openContextMenu(mouseEvent, { kind: "day", date: cell.dateKey })}
                   onDragEnter={(dragEvent) => updateDragTarget(dragEvent, cell.dateKey)}
@@ -947,13 +1145,14 @@ function App() {
                     <button
                       className="date-number"
                       onClick={(clickEvent) => { clickEvent.stopPropagation(); selectDate(cell.dateKey, events); }}
-                      aria-label={`${cell.date.getMonth() + 1}月${cell.date.getDate()}日を選択`}
+                      aria-label={t("{0}月{1}日を選択", [cell.date.getMonth() + 1, cell.date.getDate()])}
+                      aria-current={cell.isToday ? "date" : undefined}
                     >
                       {cell.date.getDate()}
                     </button>
-                    <button className="cell-add" onClick={(event) => { event.stopPropagation(); openNewEvent(cell.dateKey); }} aria-label={`${cell.date.getMonth() + 1}月${cell.date.getDate()}日に予定を追加`}>＋</button>
+                    <button className="cell-add" onClick={(event) => { event.stopPropagation(); openNewEvent(cell.dateKey); }} aria-label={t("{0}月{1}日に予定を追加", [cell.date.getMonth() + 1, cell.date.getDate()])}>＋</button>
                   </div>
-                  {holidayName && <span className="holiday-name">{holidayName}</span>}
+                  {holidayName && <span className="holiday-name" title={holidayName}>{holidayName}</span>}
                   <div className="event-stack">
                     {visibleEvents.map((event) => (
                       <button
@@ -966,22 +1165,23 @@ function App() {
                         onClick={(clickEvent) => { clickEvent.stopPropagation(); openEventEditor(event); }}
                         onContextMenu={(mouseEvent) => openContextMenu(mouseEvent, { kind: "event", event })}
                         aria-describedby="calendar-drag-help"
-                        title={`${isRecurringEvent(event) ? `${recurrenceLabel(event.recurrence)} ` : ""}${formatEventPeriod(event)} ${event.title}\nドラッグで移動 / Ctrl＋ドラッグでコピー`}
+                        title={t("{0}{1} {2}\nドラッグで移動 / Ctrl＋ドラッグでコピー", [isRecurringEvent(event) ? `${recurrenceLabel(event.recurrence)} ` : "", formatEventPeriod(event), event.title])}
                       >
-                        {isRecurringEvent(event) && <span className="annual-indicator" aria-label="繰り返し予定">↻</span>}
+                        {isRecurringEvent(event) && <span className="annual-indicator" aria-label={t("繰り返し予定")}>↻</span>}
                         {!event.allDay && <span className="event-time">{event.startTime}</span>}
                         <span className="event-title">{event.title}</span>
                       </button>
                     ))}
-                    {events.length > visibleEvents.length && <button className="more-events" onClick={(clickEvent) => { clickEvent.stopPropagation(); selectDate(cell.dateKey, events); }}>ほか{events.length - visibleEvents.length}件</button>}
+                    {events.length > visibleEvents.length && <button className="more-events" onClick={(clickEvent) => { clickEvent.stopPropagation(); selectDate(cell.dateKey, events); }}>{t("ほか{0}件", [events.length - visibleEvents.length])}</button>}
                   </div>
                 </div>
               );
             })}
           </div>
-        </section>
+        </section>}
       </main>
 
+      {searchOpen && <EventSearch events={data.events} upcoming={upcoming} onClose={() => setSearchOpen(false)} onSelect={(event) => void openSearchResult(event)} />}
       {editing && (
         <EventEditor
           key={editing === "new" ? `new-${selectedDate}` : `${editing.id}:${editing.occurrence?.originalDate ?? editing.recurrenceException?.originalDate ?? editing.date}`}
@@ -1001,6 +1201,8 @@ function App() {
       {settingsOpen && (
         <SettingsDialog
           settings={data.settings}
+          weekStart={weekStart}
+          onWeekStartChange={changeWeekStart}
           saveError={saveError}
           onChange={updateSettings}
           onStorageChanged={handleStorageChanged}
@@ -1012,13 +1214,16 @@ function App() {
           onClose={() => { setUiScalePreview(null); setSettingsOpen(false); }}
         />
       )}
-      {agendaDate && (
+      {agenda && (
         <DayAgendaDialog
-          date={agendaDate}
-          events={eventsForDate(data.events, agendaDate)}
-          onClose={() => setAgendaDate(null)}
-          onAdd={() => { setAgendaDate(null); openNewEvent(agendaDate); }}
-          onEdit={(event) => { setAgendaDate(null); openEventEditor(event); }}
+          date={agenda.date}
+          events={eventsForDate(data.events, agenda.date).filter((event) => !agenda.overflow || agenda.overflow.keys.has(weekEventKey(event)))}
+          rangeLabel={agenda.overflow?.time}
+          contextMenuOpen={Boolean(contextMenu)}
+          onClose={() => { setAgenda(null); agenda.overflow?.trigger.focus({ preventScroll: true }); }}
+          onAdd={() => { setAgenda(null); openNewEvent(agenda.date); }}
+          onEdit={(event) => { setAgenda(null); openEventEditor(event, agenda.date); }}
+          onEventMenu={(mouse, event) => openContextMenu(mouse, { kind: "event", event })}
         />
       )}
       {contextMenu && (
@@ -1031,31 +1236,32 @@ function App() {
           {contextMenu.kind === "event" ? (
             <>
               <p className="context-menu-title" title={contextMenu.event.title}>{contextMenu.event.title}</p>
-              <button role="menuitem" onClick={() => copyEvent(contextMenu.event)}>内容をコピー</button>
-              <button role="menuitem" onClick={() => { const event = contextMenu.event; setContextMenu(null); openEventEditor(event); }}>編集</button>
+              <button role="menuitem" onClick={() => copyEvent(contextMenu.event)}>{t("内容をコピー")}</button>
+              <button role="menuitem" onClick={() => saveTemplateFromMenu(contextMenu.event)}>{t("ひな型に保存")}</button>
+              <button role="menuitem" onClick={() => { const event = contextMenu.event; setContextMenu(null); setAgenda(null); openEventEditor(event, agendaDate ?? event.date); }}>{t("編集")}</button>
               {contextMenu.event.occurrence || contextMenu.event.recurrenceException ? (
                 <>
-                  <button className="context-menu-delete" role="menuitem" onClick={() => { const event = contextMenu.event; setContextMenu(null); void deleteEvent(event, "occurrence"); }}>この予定のみ削除</button>
-                  <button className="context-menu-delete" role="menuitem" onClick={() => { const event = contextMenu.event; setContextMenu(null); void deleteEvent(event, "series"); }}>シリーズ全体を削除</button>
+                  <button className="context-menu-delete" role="menuitem" onClick={() => { const event = contextMenu.event; setContextMenu(null); void deleteEvent(event, "occurrence"); }}>{t("この予定のみ削除")}</button>
+                  <button className="context-menu-delete" role="menuitem" onClick={() => { const event = contextMenu.event; setContextMenu(null); void deleteEvent(event, "series"); }}>{t("シリーズ全体を削除")}</button>
                 </>
               ) : (
-                <button className="context-menu-delete" role="menuitem" onClick={() => { const event = contextMenu.event; setContextMenu(null); void deleteEvent(event); }}>削除</button>
+                <button className="context-menu-delete" role="menuitem" onClick={() => { const event = contextMenu.event; setContextMenu(null); void deleteEvent(event); }}>{t("削除")}</button>
               )}
             </>
           ) : (
             <>
               <p className="context-menu-title">{formatDayMenuDate(contextMenu.date)}</p>
               <button role="menuitem" disabled={!copiedContent} onClick={() => void pasteCopiedEvent(contextMenu.date)}>
-                {copiedContent ? "ここに貼り付け" : "コピーした予定はありません"}
+                {copiedContent ? t("ここに貼り付け") : t("コピーした予定はありません")}
               </button>
-              <button role="menuitem" onClick={() => { const date = contextMenu.date; setContextMenu(null); openNewEvent(date); }}>予定を追加</button>
+              <button role="menuitem" onClick={() => { const date = contextMenu.date; setContextMenu(null); openNewEvent(date); }}>{t("予定を追加")}</button>
             </>
           )}
         </div>
       )}
       {dragState && (
         <div className="drag-instruction" role="status">
-          {dragState.copy ? "コピー先の日付へドロップ（Ctrlを離すと移動）" : "移動先の日付へドロップ（Ctrlを押すとコピー）"}
+          {dragState.copy ? t("コピー先の日付へドロップ（Ctrlを離すと移動）") : t("移動先の日付へドロップ（Ctrlを押すとコピー）")}
         </div>
       )}
       {currentNotification && (
@@ -1066,8 +1272,8 @@ function App() {
           onOpen={() => {
             const event = currentNotification.event;
             acknowledgeNotification();
-            setDisplayMonth(new Date(Number(event.date.slice(0, 4)), Number(event.date.slice(5, 7)) - 1, 1));
-            setSelectedDate(event.date);
+            setSearchOpen(false);
+            showCalendarDate(event.date);
             openEventEditor(event);
           }}
         />
@@ -1079,59 +1285,90 @@ function App() {
 
 function NotificationPopup({ notification, remaining, onAcknowledge, onOpen }: { notification: DueNotification; remaining: number; onAcknowledge: () => void; onOpen: () => void }) {
   const event = notification.event;
+  const dialog = useRef<HTMLDialogElement>(null);
+  const acknowledgeButton = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    const node = dialog.current;
+    node?.showModal();
+    acknowledgeButton.current?.focus();
+    return () => node?.close();
+  }, [notification.key]);
+
   return (
-    <div className="notification-backdrop" role="presentation">
-      <section className="notification-popup" role="alertdialog" aria-modal="true" aria-labelledby="notification-title">
+    <dialog
+      className="notification-backdrop"
+      ref={dialog}
+      role="alertdialog"
+      aria-labelledby="notification-title"
+      onCancel={(event) => event.preventDefault()}
+    >
+      <section className="notification-popup">
         <div className="notification-icon" aria-hidden="true">♬</div>
         <div className="notification-copy">
-          <p className="section-kicker">REMINDER{remaining > 1 ? ` ・ あと${remaining - 1}件` : ""}</p>
+          <p className="section-kicker">REMINDER{remaining > 1 ? t(" ・ あと{0}件", [remaining - 1]) : ""}</p>
           <h2 id="notification-title">{event.title}</h2>
           <p>{formatDayMenuDate(event.date)}・{formatEventPeriod(event)}</p>
-          {event.location && <p className="notification-location">場所：{event.location}</p>}
-          <small>{reminderLabel(notification.reminderMinutes)}の通知です</small>
+          {event.location && <p className="notification-location">{t("場所：")}{event.location}</p>}
+          <small>{t("{0}の通知です", [reminderLabel(notification.reminderMinutes)])}</small>
         </div>
         <div className="notification-actions">
-          <button type="button" className="secondary-button" onClick={onOpen}>予定を開く</button>
-          <button type="button" className="primary-button" autoFocus onClick={onAcknowledge}>OK（音を止める）</button>
+          <button type="button" className="secondary-button" onClick={onOpen}>{t("予定を開く")}</button>
+          <button type="button" className="primary-button" ref={acknowledgeButton} onClick={onAcknowledge}>{t("OK（音を止める）")}</button>
         </div>
       </section>
-    </div>
+    </dialog>
   );
 }
 
 function formatDayMenuDate(date: string): string {
   const [year, month, day] = date.split("-").map(Number);
   const weekday = WEEKDAYS[new Date(year, month - 1, day).getDay()];
-  return `${month}月${day}日（${weekday}）`;
+  return t("{0}月{1}日（{2}）", [month, day, t(weekday)]);
 }
 
 interface DayAgendaDialogProps {
   date: string;
   events: CalendarEvent[];
+  rangeLabel?: string;
+  contextMenuOpen: boolean;
   onClose: () => void;
   onAdd: () => void;
   onEdit: (event: CalendarEvent) => void;
+  onEventMenu: (mouse: ReactMouseEvent, event: CalendarEvent) => void;
 }
 
-function DayAgendaDialog({ date, events, onClose, onAdd, onEdit }: DayAgendaDialogProps) {
+function DayAgendaDialog({ date, events, rangeLabel, contextMenuOpen, onClose, onAdd, onEdit, onEventMenu }: DayAgendaDialogProps) {
+  const closeButton = useRef<HTMLButtonElement>(null);
   useEffect(() => {
+    if (rangeLabel) closeButton.current?.focus();
+  }, [rangeLabel]);
+
+  useEffect(() => {
+    if (contextMenuOpen) return;
     const closeOnEscape = (keyboardEvent: KeyboardEvent) => {
       if (keyboardEvent.key === "Escape") onClose();
     };
     window.addEventListener("keydown", closeOnEscape);
     return () => window.removeEventListener("keydown", closeOnEscape);
-  }, [onClose]);
+  }, [contextMenuOpen, onClose]);
 
   return (
     <div className="modal-backdrop" onMouseDown={(mouseEvent) => { if (mouseEvent.target === mouseEvent.currentTarget) onClose(); }}>
-      <section className="dialog agenda-dialog" aria-modal="true" role="dialog" aria-labelledby="agenda-dialog-title">
+      <section className="dialog agenda-dialog" aria-modal="true" role="dialog" aria-labelledby="agenda-dialog-title" aria-describedby={rangeLabel ? "agenda-time-range" : undefined}>
         <header className="dialog-header">
-          <div><p className="section-kicker">DAY SCHEDULE</p><h2 id="agenda-dialog-title">{formatDayMenuDate(date)}の予定</h2></div>
-          <button type="button" className="close-button" onClick={onClose} aria-label="閉じる">×</button>
+          <div>
+            <p className="section-kicker">DAY SCHEDULE</p>
+            <h2 id="agenda-dialog-title">{t(rangeLabel ? "{0}のその他の予定" : "{0}の予定", [formatDayMenuDate(date)])}</h2>
+            {rangeLabel && <p id="agenda-time-range" className="agenda-time-range">{rangeLabel}</p>}
+          </div>
+          <button type="button" className="close-button" ref={closeButton} onClick={onClose} aria-label={t("閉じる")}>×</button>
         </header>
         <div className="agenda-list">
+          {events.length === 0 && <p className="agenda-time-range">{t("表示する予定はありません。")}</p>}
           {events.map((event) => (
-            <button key={`${event.id}:${event.occurrence?.originalDate ?? event.recurrenceException?.originalDate ?? event.date}`} className="agenda-event" onClick={() => onEdit(event)}>
+            <button key={`${event.id}:${event.occurrence?.originalDate ?? event.recurrenceException?.originalDate ?? event.date}`} className="agenda-event" onClick={() => onEdit(event)}
+              onContextMenu={(mouse) => onEventMenu(mouse, event)}>
               <span className="agenda-event-dot" style={{ background: event.style.color }} />
               <span className="agenda-event-time">{formatEventTime(event)}</span>
               <span className="agenda-event-details">
@@ -1144,7 +1381,7 @@ function DayAgendaDialog({ date, events, onClose, onAdd, onEdit }: DayAgendaDial
             </button>
           ))}
         </div>
-        <footer className="dialog-footer"><span /><button type="button" className="primary-button" onClick={onAdd}>この日に予定を追加</button></footer>
+        <footer className="dialog-footer"><span /><button type="button" className="primary-button" onClick={onAdd}>{t("この日に予定を追加")}</button></footer>
       </section>
     </div>
   );
@@ -1268,10 +1505,10 @@ function EventEditor({ date, event, masterEvent, saveError, copiedContent, googl
   const submit = (submitEvent: FormEvent) => {
     submitEvent.preventDefault();
     const title = draft.title.trim();
-    if (!title) return setError("予定名を入力してください。");
-    if (!draft.date) return setError("日付を選択してください。");
-    if (draft.endDate < draft.date) return setError("終了日は開始日以降にしてください。");
-    if (!isValidEventRange(draft)) return setError("同じ日の予定は、終了時刻を開始時刻より後にしてください。");
+    if (!title) return setError(t("予定名を入力してください。"));
+    if (!draft.date) return setError(t("日付を選択してください。"));
+    if (draft.endDate < draft.date) return setError(t("終了日は開始日以降にしてください。"));
+    if (!isValidEventRange(draft)) return setError(t("同じ日の予定は、終了時刻を開始時刻より後にしてください。"));
     setError("");
     const popupMinutes = [...new Set(draft.reminders.popupMinutes)].sort((left, right) => left - right).slice(0, Math.max(0, MAX_REMINDERS - draft.reminders.emailMinutes.length));
     void onSave({ ...draft, title, location: draft.location.trim(), notes: draft.notes.trim(), reminders: { ...draft.reminders, popupMinutes } }, recurrenceScope);
@@ -1279,7 +1516,7 @@ function EventEditor({ date, event, masterEvent, saveError, copiedContent, googl
 
   const copyCurrentContent = () => {
     const title = draft.title.trim();
-    if (!title) return setError("コピーする予定名を入力してください。");
+    if (!title) return setError(t("コピーする予定名を入力してください。"));
     setError("");
     onCopy({ ...draft, title, location: draft.location.trim(), notes: draft.notes.trim() });
   };
@@ -1306,45 +1543,46 @@ function EventEditor({ date, event, masterEvent, saveError, copiedContent, googl
     <div className="modal-backdrop" onMouseDown={(mouseEvent) => { if (mouseEvent.target === mouseEvent.currentTarget) onClose(); }}>
       <form className="dialog event-dialog" onSubmit={submit} aria-modal="true" role="dialog" aria-labelledby="event-dialog-title">
         <header className="dialog-header">
-          <div><p className="section-kicker">SCHEDULE</p><h2 id="event-dialog-title">{event ? "予定を編集" : "予定を追加"}</h2></div>
-          <button type="button" className="close-button" onClick={onClose} aria-label="閉じる">×</button>
+          <div><p className="section-kicker">SCHEDULE</p><h2 id="event-dialog-title">{event ? t("予定を編集") : t("予定を追加")}</h2></div>
+          <button type="button" className="close-button" onClick={onClose} aria-label={t("閉じる")}>×</button>
         </header>
 
         <div className="form-body">
           {saveError && <p className="form-error" role="alert">{saveError}</p>}
           {draft.syncConflict && (
             <div className="sync-conflict-notice" role="alert">
-              <strong>Google同期で内容が競合しました</strong>
-              <span>{draft.syncConflict.message}</span>
-              <small>この予定を確認して保存すると、競合表示を解消します。</small>
+              <strong>{t("Google同期で内容が競合しました")}</strong>
+              <span>{displayMessage(draft.syncConflict.message)}</span>
+              <small>{t("この予定を確認して保存すると、競合表示を解消します。")}</small>
             </div>
           )}
           {!event && copiedContent && (
             <div className="copy-paste-bar">
               <span className="copy-paste-details">
-                <small>コピーした予定</small>
+                <small>{t("コピーした予定")}</small>
                 <strong title={copiedContent.title}>{copiedContent.title}</strong>
               </span>
-              <button type="button" className="secondary-button paste-button" onClick={pasteCopiedContent}>内容を貼り付け</button>
+              <button type="button" className="secondary-button paste-button" onClick={pasteCopiedContent}>{t("内容を貼り付け")}</button>
             </div>
           )}
+          <EventTemplateControls draft={draft} isNew={!event} onApply={(next) => { setDraft(next); setError(""); }} />
           <label className="field title-field">
-            <span>予定名 <b>必須</b></span>
-            <input autoFocus value={draft.title} onChange={(changeEvent) => patchDraft("title", changeEvent.target.value)} placeholder="例：定例ミーティング" maxLength={80} />
+            <span>{t("予定名 ")}<b>{t("必須")}</b></span>
+            <input autoFocus value={draft.title} onChange={(changeEvent) => patchDraft("title", changeEvent.target.value)} placeholder={t("例：定例ミーティング")} maxLength={80} />
           </label>
 
           <div className="form-row event-date-row">
-            <label className="field"><span>開始日</span><input type="date" value={draft.date} disabled={isOccurrence && recurrenceScope === "series"} onChange={(changeEvent) => {
+            <label className="field"><span>{t("開始日")}</span><input type="date" value={draft.date} disabled={isOccurrence && recurrenceScope === "series"} onChange={(changeEvent) => {
               const date = changeEvent.target.value;
               setDraft((current) => ({ ...current, date, endDate: addDays(date, daysBetween(current.date, current.endDate)) }));
             }} /></label>
             <span className="time-separator">→</span>
-            <label className="field"><span>終了日</span><input type="date" min={draft.date} value={draft.endDate} onChange={(changeEvent) => patchDraft("endDate", changeEvent.target.value)} /></label>
-            <label className="toggle-field"><input type="checkbox" checked={draft.allDay} onChange={(changeEvent) => patchDraft("allDay", changeEvent.target.checked)} /><span className="toggle-track" /><span>終日</span></label>
+            <label className="field"><span>{t("終了日")}</span><input type="date" min={draft.date} value={draft.endDate} onChange={(changeEvent) => patchDraft("endDate", changeEvent.target.value)} /></label>
+            <label className="toggle-field"><input type="checkbox" checked={draft.allDay} onChange={(changeEvent) => patchDraft("allDay", changeEvent.target.checked)} /><span className="toggle-track" /><span>{t("終日")}</span></label>
           </div>
           {!draft.allDay && (
             <div className="form-row event-time-row">
-                <label className="field"><span>開始</span><input type="time" value={draft.startTime} onChange={(changeEvent) => {
+                <label className="field"><span>{t("開始")}</span><input type="time" value={draft.startTime} onChange={(changeEvent) => {
                   const startTime = changeEvent.target.value;
                   const endTime = endTimeOneHourAfter(startTime);
                   setDraft((current) => ({
@@ -1355,110 +1593,112 @@ function EventEditor({ date, event, masterEvent, saveError, copiedContent, googl
                   }));
                 }} /></label>
                 <span className="time-separator">→</span>
-                <label className="field"><span>終了</span><input type="time" value={draft.endTime} onChange={(changeEvent) => patchDraft("endTime", changeEvent.target.value)} /></label>
+                <label className="field"><span>{t("終了")}</span><input type="time" value={draft.endTime} onChange={(changeEvent) => patchDraft("endTime", changeEvent.target.value)} /></label>
             </div>
           )}
 
           {isOccurrence && (
             <fieldset className="recurrence-scope-panel">
-              <legend>変更する範囲</legend>
+              <legend>{t("変更する範囲")}</legend>
               <label><input type="radio" name="recurrence-scope" checked={recurrenceScope === "occurrence"} onChange={() => {
                 setRecurrenceScope("occurrence");
                 setDraft(current => ({ ...current, recurrence: event?.recurrence ?? null, annual: event?.annual ?? false }));
-              }} />この予定のみ</label>
+              }} />{t("この予定のみ")}</label>
               <label><input type="radio" name="recurrence-scope" checked={recurrenceScope === "series"} onChange={() => {
                 setRecurrenceScope("series");
                 if (masterEvent) setDraft(current => ({ ...current, recurrence: structuredClone(masterEvent.recurrence), annual: masterEvent.annual }));
-              }} />繰り返し全体</label>
-              {recurrenceScope === "series" && <small>日付の変更は下の周期・曜日で調整します。</small>}
+              }} />{t("繰り返し全体")}</label>
+              {recurrenceScope === "series" && <small>{t("日付の変更は下の周期・曜日で調整します。")}</small>}
             </fieldset>
           )}
 
           <fieldset className="recurrence-panel">
-            <legend>繰り返し</legend>
+            <legend>{t("繰り返し")}</legend>
             <div className="recurrence-grid">
               <label className="field">
-                <span>繰り返し周期</span>
+                <span>{t("繰り返し周期")}</span>
                 <select
                   value={draft.recurrence?.kind === "google" ? "google" : draft.recurrence?.frequency ?? "none"}
                   onChange={(changeEvent) => setRecurrenceFrequency(changeEvent.target.value)}
                   disabled={isOccurrence && recurrenceScope === "occurrence"}
                 >
-                  <option value="none">繰り返さない</option>
-                  <option value="daily">毎日</option>
-                  <option value="weekly">毎週</option>
-                  <option value="monthly">毎月</option>
-                  <option value="yearly">毎年（誕生日・記念日）</option>
-                  {draft.recurrence?.kind === "google" && <option value="google">Googleカレンダーの繰り返し</option>}
+                  <option value="none">{t("繰り返さない")}</option>
+                  <option value="daily">{t("毎日")}</option>
+                  <option value="weekly">{t("毎週")}</option>
+                  <option value="monthly">{t("毎月")}</option>
+                  <option value="yearly">{t("毎年（誕生日・記念日）")}</option>
+                  {draft.recurrence?.kind === "google" && <option value="google">{t("Googleカレンダーの繰り返し")}</option>}
                 </select>
               </label>
 
               {draft.recurrence?.kind === "simple" && !(isOccurrence && recurrenceScope === "occurrence") && (
                 <>
                   <label className="field recurrence-interval">
-                    <span>間隔</span>
+                    <span>{t("間隔")}</span>
                     <span className="number-with-unit">
                       <input type="number" min="1" max="99" value={draft.recurrence.interval} onChange={(changeEvent) => patchSimpleRecurrence({ interval: Math.max(1, Math.min(99, Number(changeEvent.target.value) || 1)) })} />
-                      <small>{draft.recurrence.frequency === "daily" ? "日" : draft.recurrence.frequency === "weekly" ? "週" : draft.recurrence.frequency === "monthly" ? "か月" : "年"}ごと</small>
+                      <small>{t({
+                        daily: "日ごと", weekly: "週ごと", monthly: "か月ごと", yearly: "年ごと",
+                      }[draft.recurrence.frequency])}</small>
                     </span>
                   </label>
 
                   {draft.recurrence.frequency === "weekly" && (
-                    <div className="weekday-picker" role="group" aria-label="繰り返す曜日">
-                      <span>曜日</span>
+                    <div className="weekday-picker" role="group" aria-label={t("繰り返す曜日")}>
+                      <span>{t("曜日")}</span>
                       <div>{WEEKDAYS.map((weekday, index) => {
                         const active = draft.recurrence?.kind === "simple" && draft.recurrence.weekDays.includes(index);
                         return <button key={weekday} type="button" className={active ? "active" : ""} onClick={() => {
                           if (draft.recurrence?.kind !== "simple") return;
                           const next = active ? draft.recurrence.weekDays.filter((day) => day !== index) : [...draft.recurrence.weekDays, index].sort();
                           if (next.length) patchSimpleRecurrence({ weekDays: next });
-                        }}>{weekday}</button>;
+                        }}>{t(weekday)}</button>;
                       })}</div>
                     </div>
                   )}
 
                   {draft.recurrence.frequency === "monthly" && (
                     <label className="field">
-                      <span>毎月の基準</span>
+                      <span>{t("毎月の基準")}</span>
                       <select value={draft.recurrence.monthlyMode} onChange={(changeEvent) => patchSimpleRecurrence({ monthlyMode: changeEvent.target.value as "day-of-month" | "weekday-of-month" })}>
-                        <option value="day-of-month">同じ日付</option>
-                        <option value="weekday-of-month">同じ第何曜日</option>
+                        <option value="day-of-month">{t("同じ日付")}</option>
+                        <option value="weekday-of-month">{t("同じ第何曜日")}</option>
                       </select>
                     </label>
                   )}
 
                   <label className="field">
-                    <span>終了</span>
+                    <span>{t("終了")}</span>
                     <select value={draft.recurrence.end.type} onChange={(changeEvent) => {
                       const type = changeEvent.target.value;
                       patchSimpleRecurrence({ end: type === "until" ? { type, date: draft.date } : type === "count" ? { type, count: 10 } : { type: "never" } });
                     }}>
-                      <option value="never">終了しない</option>
-                      <option value="until">終了日を指定</option>
-                      <option value="count">回数を指定</option>
+                      <option value="never">{t("終了しない")}</option>
+                      <option value="until">{t("終了日を指定")}</option>
+                      <option value="count">{t("回数を指定")}</option>
                     </select>
                   </label>
-                  {draft.recurrence.end.type === "until" && <label className="field"><span>繰り返し終了日</span><input type="date" min={draft.date} value={draft.recurrence.end.date} onChange={(changeEvent) => patchSimpleRecurrence({ end: { type: "until", date: changeEvent.target.value } })} /></label>}
-                  {draft.recurrence.end.type === "count" && <label className="field"><span>回数</span><span className="number-with-unit"><input type="number" min="1" max="999" value={draft.recurrence.end.count} onChange={(changeEvent) => patchSimpleRecurrence({ end: { type: "count", count: Math.max(1, Math.min(999, Number(changeEvent.target.value) || 1)) } })} /><small>回</small></span></label>}
+                  {draft.recurrence.end.type === "until" && <label className="field"><span>{t("繰り返し終了日")}</span><input type="date" min={draft.date} value={draft.recurrence.end.date} onChange={(changeEvent) => patchSimpleRecurrence({ end: { type: "until", date: changeEvent.target.value } })} /></label>}
+                  {draft.recurrence.end.type === "count" && <label className="field"><span>{t("回数")}</span><span className="number-with-unit"><input type="number" min="1" max="999" value={draft.recurrence.end.count} onChange={(changeEvent) => patchSimpleRecurrence({ end: { type: "count", count: Math.max(1, Math.min(999, Number(changeEvent.target.value) || 1)) } })} /><small>{t("回")}</small></span></label>}
                 </>
               )}
             </div>
-            <p className="recurrence-summary">{recurrenceLabel(draft.recurrence)}{isOccurrence && recurrenceScope === "occurrence" ? "のうち、この予定だけを変更します。" : "として保存します。"}</p>
-            {draft.recurrence?.kind === "google" && <p className="native-note">この繰り返し規則はGoogleカレンダーから取得した内容を維持します。周期自体の変更はGoogleカレンダーで行えます。</p>}
+            <p className="recurrence-summary">{recurrenceLabel(draft.recurrence)}{isOccurrence && recurrenceScope === "occurrence" ? t("のうち、この予定だけを変更します。") : t("として保存します。")}</p>
+            {draft.recurrence?.kind === "google" && <p className="native-note">{t("この繰り返し規則はGoogleカレンダーから取得した内容を維持します。周期自体の変更はGoogleカレンダーで行えます。")}</p>}
           </fieldset>
 
-          <label className="field"><span>場所 <small>任意</small></span><input value={draft.location} onChange={(changeEvent) => patchDraft("location", changeEvent.target.value)} placeholder="会議室、訪問先など" maxLength={100} /></label>
-          <label className="field"><span>メモ <small>任意</small></span><textarea value={draft.notes} onChange={(changeEvent) => patchDraft("notes", changeEvent.target.value)} placeholder="補足や持ち物など" rows={3} maxLength={1000} /></label>
+          <label className="field"><span>{t("場所 ")}<small>{t("任意")}</small></span><input value={draft.location} onChange={(changeEvent) => patchDraft("location", changeEvent.target.value)} placeholder={t("会議室、訪問先など")} maxLength={100} /></label>
+          <label className="field"><span>{t("メモ ")}<small>{t("任意")}</small></span><textarea value={draft.notes} onChange={(changeEvent) => patchDraft("notes", changeEvent.target.value)} placeholder={t("補足や持ち物など")} rows={3} maxLength={1000} /></label>
 
           <fieldset className="reminder-panel">
-            <legend>通知</legend>
+            <legend>{t("通知")}</legend>
             <div className="reminder-heading">
-              <div><strong>Koyomadoのポップアップ通知</strong><small>アプリが起動している間、設定時刻に予定を表示し、通知音は設定した秒数だけ鳴ります。</small></div>
-              <button type="button" className="secondary-button" onClick={addReminder} disabled={draft.reminders.popupMinutes.length + draft.reminders.emailMinutes.length >= MAX_REMINDERS}>＋ 通知を追加</button>
+              <div><strong>{t("Koyomadoのポップアップ通知")}</strong><small>{t("アプリが起動している間、設定時刻に予定を表示し、通知音は設定した秒数だけ鳴ります。")}</small></div>
+              <button type="button" className="secondary-button" onClick={addReminder} disabled={draft.reminders.popupMinutes.length + draft.reminders.emailMinutes.length >= MAX_REMINDERS}>{t("＋ 通知を追加")}</button>
             </div>
             <div className="reminder-presets">
-              <div><strong>よく使う通知時間</strong><small>複数選択できます</small></div>
-              <div className="reminder-preset-options" role="group" aria-label="よく使う通知時間">
+              <div><strong>{t("よく使う通知時間")}</strong><small>{t("複数選択できます")}</small></div>
+              <div className="reminder-preset-options" role="group" aria-label={t("よく使う通知時間")}>
                 {REMINDER_PRESETS.map((preset) => {
                   const selected = draft.reminders.popupMinutes.includes(preset.minutes);
                   const full = draft.reminders.popupMinutes.length + draft.reminders.emailMinutes.length >= MAX_REMINDERS;
@@ -1472,57 +1712,57 @@ function EventEditor({ date, event, masterEvent, saveError, copiedContent, googl
                       onClick={() => toggleReminderPreset(preset.minutes)}
                     >
                       <span className="reminder-preset-dot" aria-hidden="true" />
-                      {preset.label}
+                      {reminderLabel(preset.minutes)}
                     </button>
                   );
                 })}
               </div>
             </div>
             {draft.reminders.popupMinutes.length === 0 ? (
-              <p className="reminder-empty">この予定の通知はありません。</p>
+              <p className="reminder-empty">{t("この予定の通知はありません。")}</p>
             ) : (
               <div className="reminder-list">
                 {draft.reminders.popupMinutes.map((minutes, index) => {
                   const input = reminderInputParts(minutes);
                   return (
                     <div className="reminder-row" key={index}>
-                      <input type="number" min="0" max={maxReminderInputAmount(input.unit)} step="1" value={input.amount} onChange={(changeEvent) => setReminderAmount(index, Number(changeEvent.target.value), input.unit)} aria-label={`通知${index + 1}の数値`} />
-                      <select value={input.unit} onChange={(changeEvent) => setReminderUnit(index, changeEvent.target.value as ReminderUnit)} aria-label={`通知${index + 1}の単位`}>
-                        <option value="minutes">分前</option>
-                        <option value="hours">時間前</option>
-                        <option value="days">日前</option>
+                      <input type="number" min="0" max={maxReminderInputAmount(input.unit)} step="1" value={input.amount} onChange={(changeEvent) => setReminderAmount(index, Number(changeEvent.target.value), input.unit)} aria-label={t("通知{0}の数値", [index + 1])} />
+                      <select value={input.unit} onChange={(changeEvent) => setReminderUnit(index, changeEvent.target.value as ReminderUnit)} aria-label={t("通知{0}の単位", [index + 1])}>
+                        <option value="minutes">{t("分前")}</option>
+                        <option value="hours">{t("時間前")}</option>
+                        <option value="days">{t("日前")}</option>
                       </select>
                       <small>{reminderLabel(minutes)}</small>
-                      <button type="button" className="text-button danger-text" onClick={() => removeReminder(index)}>削除</button>
+                      <button type="button" className="text-button danger-text" onClick={() => removeReminder(index)}>{t("削除")}</button>
                     </div>
                   );
                 })}
               </div>
             )}
-            {draft.allDay && draft.reminders.popupMinutes.length > 0 && <p className="native-note">終日予定は開始日の0:00を基準に通知します。</p>}
+            {draft.allDay && draft.reminders.popupMinutes.length > 0 && <p className="native-note">{t("終日予定は開始日の0:00を基準に通知します。")}</p>}
             {(googleAccounts.length > 0 || sourceGoogleAccountId) && (
               <div className="google-reminder-mode">
-                <strong>Googleカレンダー側の通知</strong>
-                <label><input type="radio" name="google-reminder-mode" checked={!draft.reminders.useGoogleDefault} onChange={() => setDraft((current) => ({ ...current, reminders: { ...current.reminders, useGoogleDefault: false } }))} />上の通知時刻をGoogleにも保存する（おすすめ）</label>
-                <label><input type="radio" name="google-reminder-mode" checked={draft.reminders.useGoogleDefault} onChange={() => setDraft((current) => ({ ...current, reminders: { ...current.reminders, useGoogleDefault: true } }))} />Googleカレンダーの既定通知を使う</label>
+                <strong>{t("Googleカレンダー側の通知")}</strong>
+                <label><input type="radio" name="google-reminder-mode" checked={!draft.reminders.useGoogleDefault} onChange={() => setDraft((current) => ({ ...current, reminders: { ...current.reminders, useGoogleDefault: false } }))} />{t("上の通知時刻をGoogleにも保存する（おすすめ）")}</label>
+                <label><input type="radio" name="google-reminder-mode" checked={draft.reminders.useGoogleDefault} onChange={() => setDraft((current) => ({ ...current, reminders: { ...current.reminders, useGoogleDefault: true } }))} />{t("Googleカレンダーの既定通知を使う")}</label>
                 {draft.reminders.useGoogleDefault && draft.reminders.popupMinutes.length > 0 && (
-                  <small className="google-reminder-note">上の通知時刻はKoyomadoだけで使います。Google側ではカレンダーの既定通知が使われます。既定が30分前の場合、終日予定は前日の23:30に通知されます。</small>
+                  <small className="google-reminder-note">{t("上の通知時刻はKoyomadoだけで使います。Google側ではカレンダーの既定通知が使われます。既定が30分前の場合、終日予定は前日の23:30に通知されます。")}</small>
                 )}
-                {draft.reminders.emailMinutes.length > 0 && <small>Googleから取得したメール通知（{draft.reminders.emailMinutes.map(reminderLabel).join("、")}）も維持します。</small>}
+                {draft.reminders.emailMinutes.length > 0 && <small>{t("Googleから取得したメール通知（")}{draft.reminders.emailMinutes.map(reminderLabel).join("、")}{t("）も維持します。")}</small>}
               </div>
             )}
           </fieldset>
 
           {googleAccounts.length > 0 && (
             <fieldset className="sync-target-panel">
-              <legend>Googleカレンダーへの保存先</legend>
+              <legend>{t("Googleカレンダーへの保存先")}</legend>
               <div className="sync-target-heading">
-                <span>ローカルには常に保存されます。</span>
+                <span>{t("ローカルには常に保存されます。")}</span>
                 {!sourceGoogleAccountId && (
                   <button type="button" className="text-button" onClick={() => {
                     const allSelected = selectedTargetCount === googleAccounts.length;
                     setDraft((current) => ({ ...current, syncTargets: allSelected ? [] : googleAccounts.map((account) => account.id) }));
-                  }}>{selectedTargetCount === googleAccounts.length ? "すべて解除" : "すべて選択"}</button>
+                  }}>{selectedTargetCount === googleAccounts.length ? t("すべて解除") : t("すべて選択")}</button>
                 )}
               </div>
               <div className="sync-target-list">
@@ -1531,7 +1771,7 @@ function EventEditor({ date, event, masterEvent, saveError, copiedContent, googl
                   return (
                     <label key={account.id}>
                       <input type="checkbox" checked={source || draft.syncTargets.includes(account.id)} disabled={source} onChange={(changeEvent) => toggleSyncTarget(account.id, changeEvent.target.checked)} />
-                      <span><strong>{account.displayName || account.email}</strong><small>{account.calendarName || account.email}{source ? "・Googleから取得" : ""}</small></span>
+                      <span><strong>{account.displayName || account.email}</strong><small>{account.calendarName || account.email}{source ? t("・Googleから取得") : ""}</small></span>
                     </label>
                   );
                 })}
@@ -1540,21 +1780,21 @@ function EventEditor({ date, event, masterEvent, saveError, copiedContent, googl
           )}
 
           <fieldset className="decoration-panel color-panel">
-            <legend>予定の色</legend>
+            <legend>{t("予定の色")}</legend>
             <div className="color-row">
-              <span>背景色</span><div className="color-options">{EVENT_COLORS.map((color) => <button type="button" key={color} className={draft.style.color === color ? "color-dot active" : "color-dot"} style={{ background: color }} onClick={() => patchStyle("color", color)} aria-label={`背景色 ${color}`} />)}</div>
+              <span>{t("背景色")}</span><div className="color-options">{EVENT_COLORS.map((color) => <button type="button" key={color} className={draft.style.color === color ? "color-dot active" : "color-dot"} style={{ background: color }} onClick={() => patchStyle("color", color)} aria-label={t("背景色 {0}", [color])} />)}</div>
             </div>
-            <div className="event-preview" style={styleForEvent(draft.style)}><span>{draft.recurrence ? `${recurrenceLabel(draft.recurrence)}・${formatEventPeriod(draft)}` : formatEventPeriod(draft)}</span>{draft.title || "予定のプレビュー"}</div>
+            <div className="event-preview" style={styleForEvent(draft.style)}><span>{draft.recurrence ? `${recurrenceLabel(draft.recurrence)}・${formatEventPeriod(draft)}` : formatEventPeriod(draft)}</span>{draft.title || t("予定のプレビュー")}</div>
           </fieldset>
           {error && <p className="form-error" role="alert">{error}</p>}
         </div>
 
         <footer className="dialog-footer">
           <div className="footer-left">
-            {event && <button type="button" className="danger-button" onClick={() => void onDelete(event, recurrenceScope)}>削除</button>}
-            {event && <button type="button" className="secondary-button copy-button" onClick={copyCurrentContent}>内容をコピー</button>}
+            {event && <button type="button" className="danger-button" onClick={() => void onDelete(event, recurrenceScope)}>{t("削除")}</button>}
+            {event && <button type="button" className="secondary-button copy-button" onClick={copyCurrentContent}>{t("内容をコピー")}</button>}
           </div>
-          <div className="footer-actions"><button type="button" className="secondary-button" onClick={onClose}>キャンセル</button><button type="submit" className="primary-button">{event ? "変更を保存" : "予定を追加"}</button></div>
+          <div className="footer-actions"><button type="button" className="secondary-button" onClick={onClose}>{t("キャンセル")}</button><button type="submit" className="primary-button">{event ? t("変更を保存") : t("予定を追加")}</button></div>
         </footer>
       </form>
     </div>
@@ -1563,6 +1803,8 @@ function EventEditor({ date, event, masterEvent, saveError, copiedContent, googl
 
 interface SettingsDialogProps {
   settings: AppData["settings"];
+  weekStart: WeekStart;
+  onWeekStartChange: (weekStart: WeekStart) => boolean;
   saveError: string;
   onStorageChanged: (data: AppData) => void;
   onStorageBusyChange: (busy: boolean) => void;
@@ -1574,10 +1816,11 @@ interface SettingsDialogProps {
   onClose: () => void;
 }
 
-function SettingsDialog({ settings, saveError, onStorageChanged, onStorageBusyChange, storageBusy, onChange, onPreviewUiScale, onSync, syncBusy, onClose }: SettingsDialogProps) {
+function SettingsDialog({ settings, weekStart, onWeekStartChange, saveError, onStorageChanged, onStorageBusyChange, storageBusy, onChange, onPreviewUiScale, onSync, syncBusy, onClose }: SettingsDialogProps) {
   const [autoStart, setAutoStart] = useState<boolean | null>(null);
   const [autoStartBusy, setAutoStartBusy] = useState(true);
   const [status, setStatus] = useState("");
+  const [weekStartError, setWeekStartError] = useState(false);
   const [soundBusy, setSoundBusy] = useState(false);
   const [soundPreviewing, setSoundPreviewing] = useState(false);
   const [volumeDraft, setVolumeDraft] = useState(settings.notifications.volume);
@@ -1593,7 +1836,7 @@ function SettingsDialog({ settings, saveError, onStorageChanged, onStorageBusyCh
       setAutoStartBusy(false);
     }).catch((error: unknown) => {
       setAutoStartBusy(false);
-      setStatus(`設定の確認に失敗しました: ${String(error)}`);
+      setStatus(t("設定の確認に失敗しました: {0}", [displayMessage(error)]));
     });
   }, []);
 
@@ -1612,9 +1855,9 @@ function SettingsDialog({ settings, saveError, onStorageChanged, onStorageBusyCh
       const playback = await playNotificationSound({ ...settings.notifications, volume: volumeDraft });
       soundPlaybackRef.current = playback;
       setSoundPreviewing(true);
-      setStatus("通知音を試聴しています。「試聴を停止」で止められます。");
+      setStatus(t("通知音を試聴しています。「試聴を停止」で止められます。"));
     } catch (error) {
-      setStatus(`通知音を再生できませんでした: ${String(error)}`);
+      setStatus(t("通知音を再生できませんでした: {0}", [displayMessage(error)]));
     } finally {
       setSoundBusy(false);
     }
@@ -1626,11 +1869,11 @@ function SettingsDialog({ settings, saveError, onStorageChanged, onStorageBusyCh
     setSoundBusy(true);
     try {
       const customSound = await saveCustomNotificationSound(file);
-      if (!customSound) throw new Error("保存した通知音を確認できません");
+      if (!customSound) throw new Error(t("保存した通知音を確認できません"));
       await onChange({ ...settings, notifications: { ...settings.notifications, soundId: "custom", customSound } });
-      setStatus(`「${customSound.displayName}」をカスタム通知音に設定しました。`);
+      setStatus(t("「{0}」をカスタム通知音に設定しました。", [customSound.displayName]));
     } catch (error) {
-      setStatus(`カスタム通知音を設定できませんでした: ${String(error)}`);
+      setStatus(t("カスタム通知音を設定できませんでした: {0}", [displayMessage(error)]));
     } finally {
       setSoundBusy(false);
       if (soundFileInputRef.current) soundFileInputRef.current.value = "";
@@ -1676,9 +1919,9 @@ function SettingsDialog({ settings, saveError, onStorageChanged, onStorageBusyCh
     try {
       await setAutoStartState(!autoStart);
       setAutoStart(!autoStart);
-      setStatus(!autoStart ? "Windows起動時の自動起動を有効にしました。" : "自動起動を無効にしました。");
+      setStatus(!autoStart ? t("Windows起動時の自動起動を有効にしました。") : t("自動起動を無効にしました。"));
     } catch (error) {
-      setStatus(`自動起動を変更できませんでした: ${String(error)}`);
+      setStatus(t("自動起動を変更できませんでした: {0}", [displayMessage(error)]));
     } finally {
       setAutoStartBusy(false);
     }
@@ -1687,17 +1930,18 @@ function SettingsDialog({ settings, saveError, onStorageChanged, onStorageBusyCh
   return (
     <div className="modal-backdrop" onMouseDown={(mouseEvent) => { if (mouseEvent.target === mouseEvent.currentTarget) void closeSettings(); }}>
       <section className="dialog settings-dialog" aria-modal="true" role="dialog" aria-labelledby="settings-dialog-title">
-        <header className="dialog-header"><div><p className="section-kicker">PREFERENCES</p><h2 id="settings-dialog-title">表示・通知・起動の設定</h2></div><button className="close-button" onClick={() => void closeSettings()} aria-label="閉じる">×</button></header>
+        <header className="dialog-header"><div><p className="section-kicker">PREFERENCES</p><h2 id="settings-dialog-title">{t("表示・通知・起動の設定")}</h2></div><button className="close-button" onClick={() => void closeSettings()} aria-label={t("閉じる")}>×</button></header>
         <div className="settings-body" inert={storageBusy}>
           {saveError && <p className="form-error" role="alert">{saveError}</p>}
+          <LanguageSettings />
           <ManualHelp />
           <section className="settings-section">
-            <div className="settings-heading"><div><h3>背景テーマ</h3><p>8つの落ち着いた配色から選べます。</p></div></div>
+            <div className="settings-heading"><div><h3>{t("背景テーマ")}</h3><p>{t("8つの落ち着いた配色から選べます。")}</p></div></div>
             <div className="theme-grid">
               {THEMES.map((theme) => (
                 <button key={theme.id} className={settings.theme === theme.id ? "theme-card active" : "theme-card"} onClick={() => void onChange({ ...settings, theme: theme.id as ThemeId })}>
                   <span className="theme-preview" style={{ background: `linear-gradient(135deg, ${theme.colors[0]}, ${theme.colors[1]})` }}><i style={{ background: theme.colors[2] }} /></span>
-                  <span><strong>{theme.name}</strong><small>{theme.description}</small></span>
+                  <span><strong>{t(theme.name)}</strong><small>{t(theme.description)}</small></span>
                   <b className="theme-check">✓</b>
                 </button>
               ))}
@@ -1705,22 +1949,37 @@ function SettingsDialog({ settings, saveError, onStorageChanged, onStorageBusyCh
           </section>
 
           <section className="settings-section">
-            <div className="settings-heading"><div><h3>表示サイズ</h3><p>文字と操作部品を、PC環境に合わせて見やすく調整します。</p></div></div>
+            <div className="settings-heading"><div><h3>{t("表示サイズ")}</h3><p>{t("文字と操作部品を、PC環境に合わせて見やすく調整します。")}</p></div></div>
             <div className="ui-scale-row">
-              <label htmlFor="ui-scale"><strong>表示倍率</strong><span>{uiScaleDraft}%</span></label>
+              <label htmlFor="ui-scale"><strong>{t("表示倍率")}</strong><span>{uiScaleDraft}%</span></label>
               <input id="ui-scale" type="range" min="80" max="130" step="5" value={uiScaleDraft} onChange={(changeEvent) => previewUiScale(Number(changeEvent.target.value))} onMouseUp={(mouseEvent) => void commitUiScale(Number(mouseEvent.currentTarget.value))} onTouchEnd={(touchEvent) => void commitUiScale(Number(touchEvent.currentTarget.value))} onKeyUp={(keyboardEvent) => void commitUiScale(Number(keyboardEvent.currentTarget.value))} onBlur={(focusEvent) => void commitUiScale(Number(focusEvent.currentTarget.value))} />
-              <button type="button" className="secondary-button" onClick={resetUiScale} disabled={uiScaleDraft === 100}>100%に戻す</button>
-              <small>80～130%・5%刻み。初期設定は100%です。</small>
+              <button type="button" className="secondary-button" onClick={resetUiScale} disabled={uiScaleDraft === 100}>{t("100%に戻す")}</button>
+              <small>{t("80～130%・5%刻み。初期設定は100%です。")}</small>
             </div>
           </section>
 
+          <section className="settings-section">
+            <label className="field week-start-field">
+              <span>{t("週の始まり")}</span>
+              <select value={weekStart} onChange={(event) => {
+                setWeekStartError(!onWeekStartChange(event.currentTarget.value === "monday" ? "monday" : "sunday"));
+              }}>
+                <option value="sunday">{t("日曜始まり")}</option>
+                <option value="monday">{t("月曜始まり")}</option>
+              </select>
+            </label>
+            {weekStartError && <p className="form-error" role="alert">{t("週の始まりの設定をこのPCに保存できませんでした。")}</p>}
+          </section>
+
+          {isTauriRuntime() && <WindowPositionSettings sidebarCollapsed={settings.sidebarCollapsed} />}
+
           <section className="settings-section native-settings">
-            <div className="settings-heading"><div><h3>ウィンドウの表示先</h3><p>最小化時と起動中に表示する場所を選びます。</p></div></div>
-            <div className="display-mode-options" role="radiogroup" aria-label="ウィンドウの表示先">
+            <div className="settings-heading"><div><h3>{t("ウィンドウの表示先")}</h3><p>{t("最小化時と起動中に表示する場所を選びます。")}</p></div></div>
+            <div className="display-mode-options" role="radiogroup" aria-label={t("ウィンドウの表示先")}>
               {([
-                ["taskbar", "タスクバーのみ", "標準。閉じるとアプリを終了します。"],
-                ["tray", "タスクトレイのみ", "閉じる・最小化でトレイへ隠します。"],
-                ["both", "両方", "タスクバーとトレイの両方へ表示します。"],
+                ["taskbar", t("タスクバーのみ"), t("標準。閉じるとアプリを終了します。")],
+                ["tray", t("タスクトレイのみ"), t("閉じる・最小化でトレイへ隠します。")],
+                ["both", t("両方"), t("タスクバーとトレイの両方へ表示します。")],
               ] as const).map(([mode, label, description]) => (
                 <button key={mode} type="button" role="radio" aria-checked={settings.windowDisplayMode === mode} className={settings.windowDisplayMode === mode ? "display-mode-card active" : "display-mode-card"} onClick={() => void onChange({ ...settings, windowDisplayMode: mode })}>
                   <span><strong>{label}</strong><small>{description}</small></span><b>✓</b>
@@ -1731,41 +1990,41 @@ function SettingsDialog({ settings, saveError, onStorageChanged, onStorageBusyCh
 
           <section className="settings-section native-settings">
             <div className="settings-row">
-              <div><h3>Windows起動時に自動起動</h3><p>最後に閉じた位置とサイズでカレンダーを開きます。</p></div>
+              <div><h3>{t("Windows起動時に自動起動")}</h3><p>{t("最後に閉じた位置とサイズでカレンダーを開きます。")}</p></div>
               <button className={`switch ${autoStart ? "on" : ""}`} onClick={() => void toggleAutoStart()} disabled={autoStartBusy || autoStart === null} role="switch" aria-checked={Boolean(autoStart)}><span /></button>
             </div>
-            {autoStart === null && !autoStartBusy && <p className="native-note">Webプレビューでは変更できません。Windowsアプリ版で設定してください。</p>}
+            {autoStart === null && !autoStartBusy && <p className="native-note">{t("Webプレビューでは変更できません。Windowsアプリ版で設定してください。")}</p>}
           </section>
 
           <section className="settings-section notification-settings">
-            <div className="settings-heading"><div><h3>予定の通知音</h3><p>予定ごとの通知時刻に鳴らす音、音量、長さを設定します。</p></div></div>
-            <div className="sound-grid" role="radiogroup" aria-label="通知音を選択">
+            <div className="settings-heading"><div><h3>{t("予定の通知音")}</h3><p>{t("予定ごとの通知時刻に鳴らす音、音量、長さを設定します。")}</p></div></div>
+            <div className="sound-grid" role="radiogroup" aria-label={t("通知音を選択")}>
               {BUILT_IN_NOTIFICATION_SOUNDS.map((sound) => (
                 <button key={sound.id} type="button" role="radio" aria-checked={settings.notifications.soundId === sound.id} className={settings.notifications.soundId === sound.id ? "sound-card active" : "sound-card"} onClick={() => { stopSoundPreview(); void onChange({ ...settings, notifications: { ...settings.notifications, soundId: sound.id } }); }}>
-                  <span aria-hidden="true">♪</span><span><strong>{sound.name}</strong><small>{sound.description}</small></span><b>✓</b>
+                  <span aria-hidden="true">♪</span><span><strong>{t(sound.name)}</strong><small>{t(sound.description)}</small></span><b>✓</b>
                 </button>
               ))}
               <button type="button" role="radio" aria-checked={settings.notifications.soundId === "silent"} className={settings.notifications.soundId === "silent" ? "sound-card active" : "sound-card"} onClick={() => { stopSoundPreview(); void onChange({ ...settings, notifications: { ...settings.notifications, soundId: "silent" } }); }}>
-                <span aria-hidden="true">×</span><span><strong>音なし</strong><small>ポップアップだけ表示</small></span><b>✓</b>
+                <span aria-hidden="true">×</span><span><strong>{t("音なし")}</strong><small>{t("ポップアップだけ表示")}</small></span><b>✓</b>
               </button>
             </div>
             <div className="custom-sound-row">
-              <div><strong>自分の音声ファイル</strong><small>{settings.notifications.customSound?.displayName ?? "MP3 / M4A / AAC / WAV / OGG / Opus / FLAC / MIDI、15 MBまで"}</small></div>
+              <div><strong>{t("自分の音声ファイル")}</strong><small>{settings.notifications.customSound?.displayName ?? t("MP3 / M4A / AAC / WAV / OGG / Opus / FLAC / MIDI、15 MBまで")}</small></div>
               <input ref={soundFileInputRef} type="file" hidden accept=".mp3,.m4a,.mp4,.aac,.wav,.ogg,.oga,.opus,.flac,.mid,.midi,audio/*" onChange={(changeEvent) => void chooseCustomSound(changeEvent.target.files?.[0])} />
-              {settings.notifications.customSound && <button type="button" className={settings.notifications.soundId === "custom" ? "secondary-button active" : "secondary-button"} onClick={() => { stopSoundPreview(); void onChange({ ...settings, notifications: { ...settings.notifications, soundId: "custom" } }); }}>この音を選択</button>}
-              <button type="button" className="secondary-button" onClick={() => soundFileInputRef.current?.click()} disabled={soundBusy}>ファイルを選ぶ</button>
+              {settings.notifications.customSound && <button type="button" className={settings.notifications.soundId === "custom" ? "secondary-button active" : "secondary-button"} onClick={() => { stopSoundPreview(); void onChange({ ...settings, notifications: { ...settings.notifications, soundId: "custom" } }); }}>{t("この音を選択")}</button>}
+              <button type="button" className="secondary-button" onClick={() => soundFileInputRef.current?.click()} disabled={soundBusy}>{t("ファイルを選ぶ")}</button>
             </div>
             <div className="volume-row">
-              <label htmlFor="notification-volume"><strong>音量</strong><span>{volumeDraft}%</span></label>
+              <label htmlFor="notification-volume"><strong>{t("音量")}</strong><span>{volumeDraft}%</span></label>
               <input id="notification-volume" type="range" min="0" max="100" step="1" value={volumeDraft} onChange={(changeEvent) => setVolumeDraft(Number(changeEvent.target.value))} onMouseUp={commitVolume} onTouchEnd={commitVolume} onKeyUp={commitVolume} onBlur={commitVolume} />
-              <button type="button" className="secondary-button sound-preview-button" onClick={() => void toggleSoundPreview()} disabled={soundBusy || settings.notifications.soundId === "silent"}>{soundPreviewing ? "試聴を停止" : "選択中の音を試聴"}</button>
+              <button type="button" className="secondary-button sound-preview-button" onClick={() => void toggleSoundPreview()} disabled={soundBusy || settings.notifications.soundId === "silent"}>{soundPreviewing ? t("試聴を停止") : t("選択中の音を試聴")}</button>
             </div>
             <div className="duration-row">
-              <label htmlFor="notification-duration"><strong>音を鳴らす長さ</strong><span>{durationDraft}秒</span></label>
+              <label htmlFor="notification-duration"><strong>{t("音を鳴らす長さ")}</strong><span>{durationDraft}{t("秒")}</span></label>
               <input id="notification-duration" type="range" min="3" max="60" step="1" value={durationDraft} onChange={(changeEvent) => setDurationDraft(Number(changeEvent.target.value))} onMouseUp={commitDuration} onTouchEnd={commitDuration} onKeyUp={commitDuration} onBlur={commitDuration} />
-              <small>3～60秒。初期設定は12秒です。</small>
+              <small>{t("3～60秒。初期設定は12秒です。")}</small>
             </div>
-            <p className="native-note">設定秒数で自動停止し、OKを押した場合はすぐ止まります。MIDIは内蔵の穏やかな音色で再生するため、元の楽器音とは異なる場合があります。通知はKoyomadoが起動している間だけ動作します。</p>
+            <p className="native-note">{t("設定秒数で自動停止し、OKを押した場合はすぐ止まります。MIDIは内蔵の穏やかな音色で再生するため、元の楽器音とは異なる場合があります。通知はKoyomadoが起動している間だけ動作します。")}</p>
           </section>
 
           <GoogleSettings
@@ -1779,7 +2038,7 @@ function SettingsDialog({ settings, saveError, onStorageChanged, onStorageBusyCh
           <BackupSettings onChanged={onStorageChanged} onBusyChange={onStorageBusyChange} />
           {status && <p className="settings-status" role="status">{status}</p>}
         </div>
-        <footer className="dialog-footer"><span role="status">{storageBusy ? "データ操作を処理中…" : ""}</span><button className="primary-button" disabled={storageBusy} onClick={() => void closeSettings()}>完了</button></footer>
+        <footer className="dialog-footer"><span role="status">{storageBusy ? t("データ操作を処理中…") : ""}</span><button className="primary-button" disabled={storageBusy} onClick={() => void closeSettings()}>{t("完了")}</button></footer>
       </section>
     </div>
   );

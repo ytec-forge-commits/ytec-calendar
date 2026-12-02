@@ -97,7 +97,7 @@ try {
     @(
         "Koyomado $version - Portable edition"
         ""
-        "The application interface is Japanese. English instructions: Koyomado.en.pdf"
+        "Switch to English from the gear button under Display language. English instructions: Koyomado-Manual.en.pdf"
         "Extract the entire ZIP into a writable folder, then run koyomado.exe."
         "By default events and settings are stored in the adjacent data folder. In Settings you can select a data folder, export/import a calendar backup ZIP, and enable automatic backups with retention of 1-100 generations. Google must be reconnected after ZIP restore."
         "Before updating, quit Koyomado and back up data. Retain your existing data folder; do not replace it with this empty distribution folder."
